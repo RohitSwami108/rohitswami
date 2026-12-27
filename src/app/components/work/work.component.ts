@@ -32,15 +32,14 @@ gsap.registerPlugin(ScrollTrigger);
       <div class="container">
         <header class="section-header" data-reveal>
           <div>
-            <span class="eyebrow">Project Artifacts</span>
-            <h2 id="work-heading" class="section-title">Selected systems</h2>
+            <span class="eyebrow">Work</span>
+            <h2 id="work-heading" class="section-title">Selected work</h2>
             <p class="section-lead">
-              Enterprise travel platforms, sales and service support tools, and multi-channel
-              campaign software—represented through procedural 3D metaphors alongside verified
-              engineering details.
+              Travel platforms, service support tools, and campaign software I have helped build
+              with product and engineering teams. Each visual is an abstract procedural study.
             </p>
           </div>
-          <span class="section-meta">0{{ projects.length }} PLATFORMS · INTERACTIVE</span>
+          <span class="section-meta">2022 – 2025</span>
         </header>
 
         <div class="artifact-list">
@@ -108,10 +107,6 @@ gsap.registerPlugin(ScrollTrigger);
                     <div class="fb-core"></div>
                   </div>
                 }
-
-                <span class="stage-coord" aria-hidden="true">{{ project.coordinates }}</span>
-                <span class="stage-reticle stage-reticle--tl" aria-hidden="true"></span>
-                <span class="stage-reticle stage-reticle--br" aria-hidden="true"></span>
               </div>
             </article>
           }
@@ -136,7 +131,7 @@ gsap.registerPlugin(ScrollTrigger);
           >
             <div class="modal__header">
               <div>
-                <span class="eyebrow eyebrow--amber">{{ proj.code }} · {{ proj.coordinates }}</span>
+                <span class="eyebrow">{{ proj.company }} · {{ proj.date }}</span>
                 <h3 [attr.id]="'modal-title-' + proj.id" class="modal__title">
                   {{ proj.title }}
                 </h3>

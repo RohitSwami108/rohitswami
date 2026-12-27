@@ -23,8 +23,7 @@ import { MotionService } from '../../services/motion.service';
           (click)="navigate($event, 'hero')"
           [attr.aria-label]="profile.name + ' — back to top'"
         >
-          <span class="nav__mark" aria-hidden="true"></span>
-          <span class="nav__name">{{ profile.name }}</span>
+          {{ profile.name }}
         </a>
 
         <nav class="nav__links" aria-label="Primary navigation">
@@ -36,8 +35,7 @@ import { MotionService } from '../../services/motion.service';
               [attr.aria-current]="motion.activeSection() === item.id ? 'location' : null"
               (click)="navigate($event, item.id)"
             >
-              <span class="nav__idx" aria-hidden="true">{{ item.index }}</span>
-              <span>{{ item.label }}</span>
+              {{ item.label }}
             </a>
           }
         </nav>
@@ -69,8 +67,7 @@ import { MotionService } from '../../services/motion.service';
               [attr.aria-current]="motion.activeSection() === item.id ? 'location' : null"
               (click)="navigate($event, item.id, true)"
             >
-              <span class="nav__idx" aria-hidden="true">{{ item.index }}</span>
-              <span>{{ item.label }}</span>
+              {{ item.label }}
             </a>
           }
         </nav>
@@ -83,14 +80,14 @@ import { MotionService } from '../../services/motion.service';
       inset: 0 0 auto 0;
       z-index: var(--z-nav);
       height: var(--nav-height);
-      transition: background-color 0.3s var(--ease-out), border-color 0.3s var(--ease-out), backdrop-filter 0.3s var(--ease-out);
+      transition: background-color 0.3s var(--ease-out), border-color 0.3s var(--ease-out);
       border-bottom: 1px solid transparent;
     }
 
     .nav--scrolled {
-      background: rgba(5, 10, 21, 0.8);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
+      background: rgba(7, 11, 20, 0.9);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
       border-bottom-color: var(--line-subtle);
     }
 
@@ -103,52 +100,27 @@ import { MotionService } from '../../services/motion.service';
     }
 
     .nav__brand {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.72rem;
       font-family: var(--font-display);
-      font-size: 0.96rem;
+      font-size: 1rem;
       font-weight: 500;
-      letter-spacing: -0.01em;
+      letter-spacing: -0.015em;
       color: var(--text-primary);
       white-space: nowrap;
-    }
-
-    .nav__mark {
-      width: 9px;
-      height: 9px;
-      border-radius: 50%;
-      border: 1.5px solid var(--cyan);
-      box-shadow: 0 0 12px rgba(92, 225, 255, 0.5);
-      position: relative;
-    }
-
-    .nav__mark::after {
-      content: '';
-      position: absolute;
-      inset: 2px;
-      border-radius: 50%;
-      background: var(--cyan);
     }
 
     .nav__links {
       display: flex;
       align-items: center;
-      gap: clamp(1rem, 2.2vw, 2rem);
+      gap: clamp(1.15rem, 2.5vw, 2.15rem);
     }
 
     .nav__link {
       position: relative;
-      display: inline-flex;
-      align-items: center;
-      gap: 0.38rem;
       padding: 0.35rem 0;
-      font-family: var(--font-mono);
-      font-size: 0.74rem;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
+      font-size: 0.88rem;
+      font-weight: 500;
       color: var(--text-muted);
-      transition: color 0.25s var(--ease-out);
+      transition: color 0.22s var(--ease-out);
     }
 
     .nav__link::after {
@@ -156,35 +128,21 @@ import { MotionService } from '../../services/motion.service';
       position: absolute;
       left: 0;
       right: 0;
-      bottom: -2px;
+      bottom: 0;
       height: 1px;
       background: var(--amber);
       transform: scaleX(0);
       transform-origin: left;
-      transition: transform 0.28s var(--ease-out);
+      transition: transform 0.26s var(--ease-out);
     }
 
-    .nav__link:hover {
-      color: var(--text-primary);
-    }
-
+    .nav__link:hover,
     .nav__link--active {
       color: var(--text-primary);
     }
 
     .nav__link--active::after {
       transform: scaleX(1);
-    }
-
-    .nav__idx {
-      font-size: 0.62rem;
-      color: var(--cyan);
-      opacity: 0.65;
-    }
-
-    .nav__link--active .nav__idx {
-      color: var(--amber);
-      opacity: 1;
     }
 
     .nav__toggle {
@@ -197,14 +155,13 @@ import { MotionService } from '../../services/motion.service';
       gap: 6px;
       border: 1px solid var(--line-medium);
       border-radius: var(--radius-xs);
-      background: rgba(9, 16, 33, 0.65);
     }
 
     .nav__toggle-line {
       width: 16px;
       height: 1.5px;
       background: var(--text-primary);
-      transition: transform 0.25s var(--ease-out);
+      transition: transform 0.24s var(--ease-out);
     }
 
     .nav__toggle-line.is-open:first-child {
@@ -219,7 +176,7 @@ import { MotionService } from '../../services/motion.service';
       display: none;
     }
 
-    @media (max-width: 820px) {
+    @media (max-width: 760px) {
       .nav__links {
         display: none;
       }
@@ -231,23 +188,16 @@ import { MotionService } from '../../services/motion.service';
       .nav__mobile {
         display: flex;
         flex-direction: column;
-        padding: 0.75rem var(--gutter) 1.5rem;
-        background: rgba(5, 10, 21, 0.96);
-        backdrop-filter: blur(18px);
-        -webkit-backdrop-filter: blur(18px);
+        padding: 0.5rem var(--gutter) 1.5rem;
+        background: rgba(7, 11, 20, 0.96);
         border-bottom: 1px solid var(--line-medium);
       }
 
       .nav__mobile-link {
-        display: flex;
-        align-items: center;
-        gap: 0.85rem;
         padding: 0.95rem 0;
         border-bottom: 1px solid var(--line-subtle);
-        font-family: var(--font-mono);
-        font-size: 0.82rem;
-        letter-spacing: 0.1em;
-        text-transform: uppercase;
+        font-size: 0.96rem;
+        font-weight: 500;
         color: var(--text-secondary);
       }
 
@@ -271,7 +221,7 @@ export class NavbarComponent {
 
   @HostListener('window:scroll')
   onScroll(): void {
-    this.isScrolled.set(window.scrollY > 28);
+    this.isScrolled.set(window.scrollY > 24);
   }
 
   @HostListener('window:keydown.escape')

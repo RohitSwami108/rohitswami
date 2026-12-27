@@ -27,15 +27,13 @@ gsap.registerPlugin(ScrollTrigger);
       <div class="container">
         <header class="section-header" data-reveal>
           <div>
-            <span class="eyebrow">Capability Field</span>
-            <h2 id="skills-heading" class="section-title">Skills &amp; learning</h2>
+            <span class="eyebrow">Skills</span>
+            <h2 id="skills-heading" class="section-title">What I work with</h2>
             <p class="section-lead">
-              A spatial view of how frontend craft connects through APIs and engineering habits
-              into backend services and data—anchored around Angular and continuing into what I
-              am studying next.
+              A connected view of how my frontend work links through APIs and engineering habits
+              into backend services and data. Select any group to see its tools and related work.
             </p>
           </div>
-          <span class="section-meta">04 CORE DOMAINS · INTERACTIVE 3D FIELD</span>
         </header>
 
         <!-- Domain selection controls + reset -->
@@ -229,25 +227,24 @@ gsap.registerPlugin(ScrollTrigger);
           <span class="horizon-bridge__dot"></span>
         </div>
 
-        <!-- NEXT HORIZON: Rising continuation of the capability network -->
+        <!-- NEXT HORIZON: Warm softened charcoal band clearly separating active learning goals -->
         @if (exploringGroup(); as next) {
           <div id="next-horizon" class="horizon" aria-labelledby="horizon-heading">
             <div class="horizon__head" data-reveal>
               <div>
-                <span class="eyebrow eyebrow--amber">Next Horizon · Active Learning</span>
+                <span class="eyebrow">Next</span>
                 <h3 id="horizon-heading" class="horizon__title">
-                  Where the system grows next
+                  What I’m learning
                 </h3>
                 <p class="horizon__copy">
-                  Topics I am actively studying to broaden my engineering range—framed as
-                  deliberate learning goals rather than completed expertise.
+                  These are areas I’m actively studying to grow beyond what I already work with
+                  every day. I’m sharing them as current learning goals—not completed expertise.
                 </p>
               </div>
-              <span class="horizon__meta">0{{ next.skills.length }} WAYPOINTS · IN PROGRESS</span>
             </div>
 
             <div class="horizon__field">
-              <!-- Decorative rising horizon arc behind HTML waypoint text -->
+              <!-- Subtle rising line behind readable HTML learning goals -->
               <svg
                 viewBox="0 0 1000 180"
                 preserveAspectRatio="none"
@@ -256,22 +253,16 @@ gsap.registerPlugin(ScrollTrigger);
               >
                 <defs>
                   <linearGradient id="horizonStroke" x1="0%" y1="100%" x2="100%" y2="0%">
-                    <stop offset="0%" stop-color="rgba(92,225,255,0.22)" />
-                    <stop offset="55%" stop-color="rgba(244,162,97,0.48)" />
-                    <stop offset="100%" stop-color="rgba(244,162,97,0.82)" />
+                    <stop offset="0%" stop-color="rgba(103,213,240,0.16)" />
+                    <stop offset="55%" stop-color="rgba(226,141,87,0.42)" />
+                    <stop offset="100%" stop-color="rgba(226,141,87,0.72)" />
                   </linearGradient>
                 </defs>
                 <path
                   d="M 0 165 Q 340 120, 620 72 T 1000 16"
                   fill="none"
                   stroke="url(#horizonStroke)"
-                  stroke-width="1.5"
-                />
-                <path
-                  d="M 0 176 Q 360 144, 650 108 T 1000 66"
-                  fill="none"
-                  stroke="rgba(120,180,255,0.12)"
-                  stroke-dasharray="4 6"
+                  stroke-width="1.35"
                 />
               </svg>
 
@@ -283,10 +274,7 @@ gsap.registerPlugin(ScrollTrigger);
                     data-waypoint
                   >
                     <span class="waypoint__dot" aria-hidden="true"></span>
-                    <div class="waypoint__text">
-                      <span class="waypoint__code">H.{{ formatStep(idx) }}</span>
-                      <span class="waypoint__name">{{ item }}</span>
-                    </div>
+                    <span class="waypoint__name">{{ item }}</span>
                   </li>
                 }
               </ol>
@@ -684,10 +672,14 @@ gsap.registerPlugin(ScrollTrigger);
       box-shadow: 0 0 12px rgba(244, 162, 97, 0.7);
     }
 
-    /* NEXT HORIZON */
+    /* NEXT HORIZON — softened warm charcoal band */
     .horizon {
       position: relative;
-      padding-top: 1rem;
+      margin-top: 1.5rem;
+      padding: clamp(2rem, 4vw, 3rem) clamp(1.25rem, 3vw, 2.25rem);
+      background: linear-gradient(180deg, rgba(22, 24, 32, 0.88), rgba(16, 19, 27, 0.72));
+      border-top: 1px solid rgba(226, 141, 87, 0.28);
+      border-radius: var(--radius-xs);
     }
 
     .horizon__head {

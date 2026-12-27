@@ -6,14 +6,13 @@ import { PROFILE_DATA } from '../../data/portfolio.data';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <section id="about" class="section about" aria-labelledby="about-heading">
+    <section id="about" class="section section--paper about" aria-labelledby="about-heading">
       <div class="container">
         <header class="section-header" data-reveal>
           <div>
-            <span class="eyebrow">Profile & Practice</span>
+            <span class="eyebrow">Background</span>
             <h2 id="about-heading" class="section-title">About</h2>
           </div>
-          <span class="section-meta">SYS.04 · HUMAN CONTEXT</span>
         </header>
 
         <div class="about__grid">
@@ -26,15 +25,26 @@ import { PROFILE_DATA } from '../../data/portfolio.data';
             </div>
           </div>
 
-          <aside class="about__principles" aria-label="Core engineering focus">
-            @for (item of profile.aboutPrinciples; track item.code) {
-              <div class="principle tick-frame" data-reveal>
-                <span class="principle__code">{{ item.code }}</span>
-                <h3 class="principle__title">{{ item.title }}</h3>
-                <p class="principle__desc">{{ item.description }}</p>
+          <dl class="about__facts" data-reveal>
+            <div class="fact-row">
+              <dt>Current role</dt>
+              <dd>Software Developer, Quadlabs Technologies</dd>
+            </div>
+            <div class="fact-row">
+              <dt>Experience</dt>
+              <dd>May 2020 – Present</dd>
+            </div>
+            <div class="fact-row">
+              <dt>Primary stack</dt>
+              <dd>Angular, TypeScript, ASP.NET Core, SQL Server</dd>
+            </div>
+            @if (profile.location) {
+              <div class="fact-row">
+                <dt>Location</dt>
+                <dd>{{ profile.location }}</dd>
               </div>
             }
-          </aside>
+          </dl>
         </div>
       </div>
     </section>
@@ -42,69 +52,63 @@ import { PROFILE_DATA } from '../../data/portfolio.data';
   styles: `
     .about__grid {
       display: grid;
-      grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.85fr);
-      gap: clamp(2rem, 5vw, 4.5rem);
+      grid-template-columns: minmax(0, 1.5fr) minmax(240px, 0.72fr);
+      gap: clamp(2.5rem, 6vw, 5.5rem);
       align-items: start;
     }
 
     .about__lead {
       font-family: var(--font-display);
-      font-size: clamp(1.3rem, 2.25vw, 1.75rem);
+      font-size: clamp(1.38rem, 2.35vw, 1.85rem);
       font-weight: 400;
       line-height: 1.42;
-      letter-spacing: -0.018em;
-      color: var(--text-primary);
-      margin-bottom: 1.85rem;
-      max-width: 44ch;
+      letter-spacing: -0.02em;
+      color: var(--paper-ink);
+      margin-bottom: 1.9rem;
+      max-width: 42ch;
     }
 
     .about__paragraphs {
       display: grid;
-      gap: 1.15rem;
-      color: var(--text-secondary);
-      font-size: 1rem;
-      line-height: 1.72;
+      gap: 1.2rem;
+      color: var(--paper-muted);
+      font-size: 1.02rem;
+      line-height: 1.76;
       max-width: 60ch;
     }
 
-    .about__principles {
+    .about__facts {
+      margin: 0;
+      padding: 0;
+      border-top: 2px solid var(--paper-ink);
+    }
+
+    .fact-row {
+      padding: 1rem 0;
+      border-bottom: 1px solid var(--paper-rule);
       display: grid;
-      gap: 1rem;
+      gap: 0.25rem;
     }
 
-    .principle {
-      padding: 1.35rem 1.45rem;
-      background: var(--bg-panel);
-      border: 1px solid var(--line-subtle);
-      border-radius: var(--radius-xs);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
-    }
-
-    .principle__code {
-      display: block;
+    .fact-row dt {
       font-family: var(--font-mono);
-      font-size: 0.65rem;
-      letter-spacing: 0.14em;
-      color: var(--amber);
-      margin-bottom: 0.45rem;
+      font-size: 0.68rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--coral-ink);
     }
 
-    .principle__title {
-      font-size: 1.12rem;
-      font-weight: 500;
-      margin-bottom: 0.4rem;
+    .fact-row dd {
+      margin: 0;
+      font-size: 0.96rem;
+      color: var(--paper-ink);
+      line-height: 1.45;
     }
 
-    .principle__desc {
-      font-size: 0.9rem;
-      color: var(--text-secondary);
-      line-height: 1.58;
-    }
-
-    @media (max-width: 900px) {
+    @media (max-width: 880px) {
       .about__grid {
         grid-template-columns: 1fr;
+        gap: 2.75rem;
       }
     }
   `,

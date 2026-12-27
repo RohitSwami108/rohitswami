@@ -8,74 +8,58 @@ import { PROFILE_DATA } from '../../data/portfolio.data';
   template: `
     <section id="contact" class="section contact" aria-labelledby="contact-heading">
       <div class="container">
-        <div class="contact__card tick-frame" data-reveal>
-          <div class="contact__top">
-            <div>
-              <span class="eyebrow eyebrow--amber">Open Connection</span>
-              <h2 id="contact-heading" class="contact__title">
-                Let’s talk about web systems &amp; thoughtful engineering.
-              </h2>
-              <p class="contact__copy">
-                Available for conversations around Angular, TypeScript, ASP.NET Core full-stack
-                work, and collaborative product engineering.
-                @if (profile.location) {
-                  <span> Based in {{ profile.location }}.</span>
-                }
-              </p>
+        <div class="contact__wrap" data-reveal>
+          <span class="eyebrow">Get in touch</span>
+          <h2 id="contact-heading" class="contact__title">Let’s talk</h2>
+          <p class="contact__copy">
+            If you’re working on Angular applications, ASP.NET Core services, or travel and
+            enterprise web platforms, feel free to reach out.
+          </p>
+
+          @if (profile.email) {
+            <div class="contact__actions">
+              <a class="btn-primary" [href]="'mailto:' + profile.email">
+                <span>{{ profile.email }}</span>
+                <span aria-hidden="true">↗</span>
+              </a>
+              <button
+                type="button"
+                class="btn-ghost"
+                (click)="copyEmail()"
+                aria-live="polite"
+              >
+                {{ copied() ? 'Email copied' : 'Copy email' }}
+              </button>
             </div>
-            <span class="section-meta">SYS.05 · CONTACT</span>
-          </div>
+          }
 
-          <div class="contact__rule" data-draw-line></div>
-
-          <div class="contact__channels">
-            @if (profile.email) {
-              <div class="channel-primary">
-                <a class="btn-primary" [href]="'mailto:' + profile.email">
-                  <span>{{ profile.email }}</span>
+          @if (profile.socialLinks.length) {
+            <div class="social-links" aria-label="External profiles">
+              @for (link of profile.socialLinks; track link.url) {
+                <a
+                  class="contact__link"
+                  [href]="link.url"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span>{{ link.label }}</span>
                   <span aria-hidden="true">↗</span>
                 </a>
-                <button
-                  type="button"
-                  class="btn-ghost"
-                  (click)="copyEmail()"
-                  aria-live="polite"
-                >
-                  {{ copied() ? 'Email copied' : 'Copy email' }}
-                </button>
-              </div>
-            } @else {
-              <p class="contact__fallback">
-                Direct email contact will be shared here soon.
-              </p>
-            }
-
-            @if (profile.socialLinks.length) {
-              <div class="social-links" aria-label="External profiles">
-                @for (link of profile.socialLinks; track link.url) {
-                  <a
-                    class="btn-ghost"
-                    [href]="link.url"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <span>{{ link.label }}</span>
-                    <span aria-hidden="true">↗</span>
-                  </a>
-                }
-              </div>
-            }
-          </div>
+              }
+            </div>
+          }
         </div>
 
         <footer class="footer">
           <div class="footer__left">
             <span class="footer__name">{{ profile.name }}</span>
-            <span class="footer__sep" aria-hidden="true">·</span>
-            <span class="footer__concept">{{ profile.conceptTitle }}</span>
+            @if (profile.location) {
+              <span class="footer__sep" aria-hidden="true">·</span>
+              <span>{{ profile.location }}</span>
+            }
           </div>
           <div class="footer__right">
-            <span>Angular · Three.js · GLSL · GSAP</span>
+            <span>Senior Full-Stack Developer</span>
           </div>
         </footer>
       </div>
@@ -86,64 +70,54 @@ import { PROFILE_DATA } from '../../data/portfolio.data';
       padding-bottom: clamp(2.5rem, 6vw, 4rem);
     }
 
-    .contact__card {
-      padding: clamp(2rem, 4.5vw, 3.5rem);
-      background: rgba(9, 16, 33, 0.76);
-      border: 1px solid var(--line-medium);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      border-radius: var(--radius-xs);
-    }
-
-    .contact__top {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 1.5rem 2rem;
-      flex-wrap: wrap;
+    .contact__wrap {
+      max-width: 660px;
     }
 
     .contact__title {
-      max-width: 22ch;
-      font-size: clamp(1.85rem, 3.8vw, 2.95rem);
-      letter-spacing: -0.03em;
+      font-size: clamp(2.5rem, 5.5vw, 4.2rem);
+      font-weight: 500;
+      letter-spacing: -0.036em;
+      color: var(--text-primary);
     }
 
     .contact__copy {
-      margin-top: 1rem;
-      max-width: 54ch;
+      margin-top: 1.25rem;
+      max-width: 50ch;
+      font-size: 1.06rem;
+      line-height: 1.68;
       color: var(--text-secondary);
-      font-size: 1rem;
     }
 
-    .contact__rule {
-      height: 1px;
-      margin-block: 2rem;
-      background: linear-gradient(90deg, var(--amber-border), var(--line-subtle) 60%, transparent);
-    }
-
-    .contact__channels {
-      display: flex;
-      flex-direction: column;
-      gap: 1.25rem;
-    }
-
-    .channel-primary {
+    .contact__actions {
       display: flex;
       flex-wrap: wrap;
       gap: 0.9rem;
+      margin-top: 2.25rem;
       align-items: center;
-    }
-
-    .contact__fallback {
-      font-size: 0.95rem;
-      color: var(--text-secondary);
     }
 
     .social-links {
       display: flex;
       flex-wrap: wrap;
-      gap: 0.75rem;
+      gap: 1.25rem;
+      margin-top: 1.75rem;
+    }
+
+    .contact__link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding-bottom: 0.2rem;
+      font-size: 0.92rem;
+      color: var(--text-secondary);
+      border-bottom: 1px solid var(--line-medium);
+      transition: color 0.22s var(--ease-out), border-color 0.22s var(--ease-out);
+    }
+
+    .contact__link:hover {
+      color: var(--amber);
+      border-bottom-color: var(--amber);
     }
 
     .footer {
@@ -152,24 +126,22 @@ import { PROFILE_DATA } from '../../data/portfolio.data';
       align-items: center;
       flex-wrap: wrap;
       gap: 1rem;
-      margin-top: 3rem;
+      margin-top: clamp(4rem, 8vw, 6rem);
       padding-top: 1.5rem;
       border-top: 1px solid var(--line-subtle);
-      font-family: var(--font-mono);
-      font-size: 0.7rem;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
+      font-size: 0.82rem;
       color: var(--text-muted);
     }
 
     .footer__left {
       display: inline-flex;
       align-items: center;
-      gap: 0.55rem;
+      gap: 0.5rem;
     }
 
     .footer__name {
       color: var(--text-primary);
+      font-weight: 500;
     }
 
     .footer__sep {

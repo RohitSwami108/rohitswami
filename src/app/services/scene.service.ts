@@ -155,6 +155,45 @@ const CORE_POINTS_FRAGMENT_SHADER = /* glsl */ `
   }
 `;
 
+const ROUTE_VERT = /* glsl */ `
+  uniform float uTime;
+  uniform float uBend;
+  uniform float uPointerEnergy;
+  uniform vec2 uPointer;
+  varying vec2 vUv;
+
+  void main() {
+    vUv = uv;
+    vec3 p = position;
+    float sway = sin(uv.x * 5.0 + uTime * 0.45) * 0.08 * (0.35 + uBend * 0.65);
+    p.y += sway + uPointer.y * 0.22 * uPointerEnergy * sin(uv.x * 3.14159);
+    p.x += uPointer.x * 0.16 * uPointerEnergy * sin(uv.x * 3.14159);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+  }
+`;
+
+const ROUTE_FRAG = /* glsl */ `
+  uniform float uReveal;
+  uniform float uAlpha;
+  uniform float uWarmMix;
+  varying vec2 vUv;
+
+  void main() {
+    float mask = 1.0 - smoothstep(max(0.0, uReveal - 0.08), uReveal + 0.02, vUv.x);
+    float tip = smoothstep(max(0.0, uReveal - 0.12), uReveal, vUv.x) * mask;
+
+    vec3 steelBlue = vec3(0.24, 0.47, 0.78);
+    vec3 softCyan = vec3(0.40, 0.83, 0.94);
+    vec3 warmCoral = vec3(0.886, 0.553, 0.341);
+
+    vec3 col = mix(steelBlue, softCyan, smoothstep(0.1, 0.85, vUv.x));
+    col = mix(col, warmCoral, clamp(tip * 0.95 + uWarmMix * 0.45, 0.0, 0.92));
+
+    float fadeEnds = smoothstep(0.0, 0.06, vUv.x);
+    gl_FragColor = vec4(col, mask * fadeEnds * uAlpha);
+  }
+`;
+
 const PARTICLE_VERTEX_SHADER = /* glsl */ `
   attribute vec3 aStartPos;
   attribute vec3 aJourneyPos;
@@ -257,13 +296,11 @@ export class SceneService {
 
   private rootGroup: THREE.Group | null = null;
   private coreGroup: THREE.Group | null = null;
-  private ringsGroup: THREE.Group | null = null;
-  private tickRing: THREE.LineSegments | null = null;
-  private milestoneGroup: THREE.Group | null = null;
-  private milestoneMeshes: THREE.Mesh[] = [];
-  private milestoneMaterials: THREE.MeshBasicMaterial[] = [];
-  private milestoneLineMat: THREE.LineBasicMaterial | null = null;
-  private orbitalLines: THREE.Line[] = [];
+  private routeGroup: THREE.Group | null = null;
+  private mainRouteMat: THREE.ShaderMaterial | null = null;
+  private branchRouteMats: THREE.ShaderMaterial[] = [];
+
+  private pointerEnergy = 0;
 
   private coreMaterial: THREE.ShaderMaterial | null = null;
   private coreWireMaterial: THREE.MeshBasicMaterial | null = null;
@@ -561,9 +598,8 @@ export class SceneService {
     this.scene.add(this.rootGroup);
 
     this.buildCore();
-    this.buildOrbitalRings();
+    this.buildEvolvingRoute();
     this.buildParticleField();
-    this.buildJourneyConstellation();
 
     // Instantiate artifacts for any slots registered before WebGL init finished
     const dpr = this.renderer?.getPixelRatio() ?? 1;
@@ -641,114 +677,91 @@ export class SceneService {
     this.materials.push(this.corePointsMaterial);
     const corePoints = new THREE.Points(coreGeo, this.corePointsMaterial);
     this.coreGroup.add(corePoints);
+  }
 
-    // Subtle inner iris/aperture ring + nucleus detail (clean precision geometry)
-    const irisGeo = new THREE.RingGeometry(0.42, 0.455, 64);
-    this.geometries.push(irisGeo);
-    const irisMat = new THREE.MeshBasicMaterial({
-      color: 0x5ce1ff,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.45,
-      depthWrite: false,
-    });
-    this.materials.push(irisMat);
-    const irisRing = new THREE.Mesh(irisGeo, irisMat);
-    irisRing.position.z = 0.08;
-    this.coreGroup.add(irisRing);
+  /**
+   * Single meaningful 3D thread: one sweeping route that begins as a clean path
+   * and progressively unfolds into branching interface, API, and data filaments.
+   */
+  private buildEvolvingRoute(): void {
+    this.routeGroup = new THREE.Group();
+    this.rootGroup!.add(this.routeGroup);
 
-    const nucleusGeo = new THREE.SphereGeometry(0.22, 24, 24);
-    this.geometries.push(nucleusGeo);
-    this.nucleusMaterial = new THREE.ShaderMaterial({
-      vertexShader: `
-        varying vec3 vNormal;
-        void main() {
-          vNormal = normalize(normalMatrix * normal);
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: NUCLEUS_FRAGMENT_SHADER,
+    const mainCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-4.4, -1.65, -0.5),
+      new THREE.Vector3(-2.1, -0.85, 0.25),
+      new THREE.Vector3(-0.35, 0.05, 0.55),
+      new THREE.Vector3(1.55, 0.62, 0.2),
+      new THREE.Vector3(3.45, 1.38, -0.35),
+      new THREE.Vector3(4.8, 1.65, -0.6),
+    ]);
+
+    const mainGeo = new THREE.TubeGeometry(mainCurve, 96, 0.022, 8, false);
+    this.geometries.push(mainGeo);
+
+    this.mainRouteMat = new THREE.ShaderMaterial({
+      vertexShader: ROUTE_VERT,
+      fragmentShader: ROUTE_FRAG,
       transparent: true,
       depthWrite: false,
       uniforms: {
-        uWarmAccent: { value: 0 },
+        uTime: { value: 0 },
+        uBend: { value: 0.4 },
+        uPointerEnergy: { value: 0 },
+        uPointer: { value: new THREE.Vector2(0, 0) },
+        uReveal: { value: this.isReducedMotion() ? 1 : 0.62 },
+        uAlpha: { value: 0.78 },
+        uWarmMix: { value: 0.15 },
       },
     });
-    this.materials.push(this.nucleusMaterial);
-    const nucleus = new THREE.Mesh(nucleusGeo, this.nucleusMaterial);
-    this.coreGroup.add(nucleus);
+    this.materials.push(this.mainRouteMat);
+    this.routeGroup.add(new THREE.Mesh(mainGeo, this.mainRouteMat));
 
-    // Precision radial tick marks around the aperture plane
-    const tickCount = 48;
-    const tickPositions = new Float32Array(tickCount * 2 * 3);
-    for (let i = 0; i < tickCount; i++) {
-      const angle = (i / tickCount) * Math.PI * 2;
-      const major = i % 6 === 0;
-      const rInner = major ? 1.46 : 1.50;
-      const rOuter = major ? 1.62 : 1.56;
-      const idx = i * 6;
-      tickPositions[idx] = Math.cos(angle) * rInner;
-      tickPositions[idx + 1] = Math.sin(angle) * rInner;
-      tickPositions[idx + 2] = 0;
-      tickPositions[idx + 3] = Math.cos(angle) * rOuter;
-      tickPositions[idx + 4] = Math.sin(angle) * rOuter;
-      tickPositions[idx + 5] = 0;
-    }
-    const tickGeo = new THREE.BufferGeometry();
-    tickGeo.setAttribute('position', new THREE.BufferAttribute(tickPositions, 3));
-    this.geometries.push(tickGeo);
-
-    const tickMat = new THREE.LineBasicMaterial({
-      color: 0x78b4ff,
-      transparent: true,
-      opacity: 0.24,
-    });
-    this.materials.push(tickMat);
-    this.tickRing = new THREE.LineSegments(tickGeo, tickMat);
-    this.tickRing.rotation.x = 0.28;
-    this.coreGroup.add(this.tickRing);
-  }
-
-  private buildOrbitalRings(): void {
-    this.ringsGroup = new THREE.Group();
-    this.rootGroup!.add(this.ringsGroup);
-
-    const specs = [
-      { rx: 1.95, ry: 1.48, rotX: 0.92, rotY: 0.28, color: 0x5ce1ff, opacity: 0.28, arc: Math.PI * 2 },
-      { rx: 2.38, ry: 1.82, rotX: 1.24, rotY: -0.58, color: 0x3b82f6, opacity: 0.22, arc: Math.PI * 2 },
-      { rx: 2.75, ry: 2.15, rotX: 0.56, rotY: 0.72, color: 0x78b4ff, opacity: 0.14, arc: Math.PI * 2 },
-      // Restrained warm amber milestone arc
-      { rx: 2.16, ry: 1.66, rotX: 0.98, rotY: -0.22, color: 0xf4a261, opacity: 0.42, arc: Math.PI * 0.62 },
+    // 3 quiet branching filaments emerging off the main route (UI → API → Data)
+    const branches = [
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.35, 0.05, 0.55),
+        new THREE.Vector3(0.45, 1.15, 0.4),
+        new THREE.Vector3(1.85, 1.75, -0.1),
+      ]),
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.55, 0.3, 0.38),
+        new THREE.Vector3(1.75, -0.45, 0.32),
+        new THREE.Vector3(3.3, -0.95, -0.15),
+      ]),
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(1.55, 0.62, 0.2),
+        new THREE.Vector3(2.85, 0.12, -0.12),
+        new THREE.Vector3(4.35, -0.25, -0.45),
+      ]),
     ];
 
-    const segments = 120;
-    for (const s of specs) {
-      const pts: number[] = [];
-      for (let i = 0; i <= segments; i++) {
-        const theta = (i / segments) * s.arc;
-        pts.push(Math.cos(theta) * s.rx, Math.sin(theta) * s.ry, 0);
-      }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-      this.geometries.push(geo);
-
-      const mat = new THREE.LineBasicMaterial({
-        color: s.color,
+    branches.forEach((curve) => {
+      const bGeo = new THREE.TubeGeometry(curve, 54, 0.011, 6, false);
+      this.geometries.push(bGeo);
+      const bMat = new THREE.ShaderMaterial({
+        vertexShader: ROUTE_VERT,
+        fragmentShader: ROUTE_FRAG,
         transparent: true,
-        opacity: s.opacity,
         depthWrite: false,
+        uniforms: {
+          uTime: { value: 0 },
+          uBend: { value: 0.3 },
+          uPointerEnergy: { value: 0 },
+          uPointer: { value: new THREE.Vector2(0, 0) },
+          uReveal: { value: 0 },
+          uAlpha: { value: 0.48 },
+          uWarmMix: { value: 0.22 },
+        },
       });
-      this.materials.push(mat);
-
-      const line = new THREE.Line(geo, mat);
-      line.rotation.set(s.rotX, s.rotY, 0);
-      this.ringsGroup.add(line);
-      this.orbitalLines.push(line);
-    }
+      this.materials.push(bMat);
+      this.branchRouteMats.push(bMat);
+      this.routeGroup!.add(new THREE.Mesh(bGeo, bMat));
+    });
   }
 
   private buildParticleField(): void {
-    const count = this.isSmallDevice ? 460 : 920;
+    const count = this.isSmallDevice ? 110 : 220;
 
     const corePositions = new Float32Array(count * 3);
     const startPositions = new Float32Array(count * 3);
@@ -856,54 +869,6 @@ export class SceneService {
     this.rootGroup!.add(points);
   }
 
-  private buildJourneyConstellation(): void {
-    this.milestoneGroup = new THREE.Group();
-    this.rootGroup!.add(this.milestoneGroup);
-
-    const nodeGeo = new THREE.OctahedronGeometry(0.11, 0);
-    this.geometries.push(nodeGeo);
-
-    const linePts: number[] = [];
-
-    JOURNEY_CHAPTERS.forEach((chapter, idx) => {
-      const a = chapter.constellationAnchor;
-      const mat = new THREE.MeshBasicMaterial({
-        color: idx === this.activeChapterIdx ? 0xf4a261 : 0x5ce1ff,
-        transparent: true,
-        opacity: 0.0,
-      });
-      this.materials.push(mat);
-      this.milestoneMaterials.push(mat);
-
-      const mesh = new THREE.Mesh(nodeGeo, mat);
-      mesh.position.set(a.x, a.y, a.z);
-      this.milestoneGroup!.add(mesh);
-      this.milestoneMeshes.push(mesh);
-
-      if (idx > 0) {
-        const prev = JOURNEY_CHAPTERS[idx - 1].constellationAnchor;
-        linePts.push(prev.x, prev.y, prev.z, a.x, a.y, a.z);
-      }
-      // Connect anchor subtly to core
-      linePts.push(0, 0, 0, a.x, a.y, a.z);
-    });
-
-    const lineGeo = new THREE.BufferGeometry();
-    lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePts, 3));
-    this.geometries.push(lineGeo);
-
-    this.milestoneLineMat = new THREE.LineBasicMaterial({
-      color: 0x5ce1ff,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-    });
-    this.materials.push(this.milestoneLineMat);
-
-    const lines = new THREE.LineSegments(lineGeo, this.milestoneLineMat);
-    this.milestoneGroup.add(lines);
-  }
-
   private bindEvents(): void {
     this.resizeHandler = () => this.onResize();
     window.addEventListener('resize', this.resizeHandler, { passive: true });
@@ -912,6 +877,7 @@ export class SceneService {
       if (this.isReducedMotion()) return;
       this.targetPointer.x = (e.clientX / Math.max(window.innerWidth, 1)) * 2 - 1;
       this.targetPointer.y = -(e.clientY / Math.max(window.innerHeight, 1)) * 2 + 1;
+      this.pointerEnergy = 1;
     };
     window.addEventListener('pointermove', this.pointerMoveHandler, { passive: true });
 
@@ -1013,15 +979,19 @@ export class SceneService {
   }
 
   private updateSceneTransforms(delta: number): void {
-    if (!this.rootGroup || !this.coreGroup || !this.ringsGroup || !this.camera) return;
+    if (!this.rootGroup || !this.coreGroup || !this.camera) return;
     this.lastDelta = delta;
 
     const lerpRate = delta === 0 ? 1 : Math.min(1, delta * 5.2);
     this.currentScroll += (this.targetScroll - this.currentScroll) * lerpRate;
     this.currentGather += (this.targetGather - this.currentGather) * (delta === 0 ? 1 : Math.min(1, delta * 3.0));
     this.currentWarmAccent += (this.targetWarmAccent - this.currentWarmAccent) * lerpRate;
-    this.currentPointer.x += (this.targetPointer.x - this.currentPointer.x) * (delta === 0 ? 1 : Math.min(1, delta * 4.0));
-    this.currentPointer.y += (this.targetPointer.y - this.currentPointer.y) * (delta === 0 ? 1 : Math.min(1, delta * 4.0));
+    this.currentPointer.x += (this.targetPointer.x - this.currentPointer.x) * (delta === 0 ? 1 : Math.min(1, delta * 3.8));
+    this.currentPointer.y += (this.targetPointer.y - this.currentPointer.y) * (delta === 0 ? 1 : Math.min(1, delta * 3.8));
+    // Motion settles gently when the visitor stops moving the pointer
+    if (delta > 0) {
+      this.pointerEnergy = Math.max(0, this.pointerEnergy - delta * 0.55);
+    }
 
     const s = this.currentScroll;
     const isDesktop = window.innerWidth >= 960;
@@ -1078,40 +1048,10 @@ export class SceneService {
     this.tempVec.set(0, 0, 0);
     this.camera.lookAt(this.tempVec);
 
-    // Core & rings calm rotation
+    // Core calm rotation + subtle developing route reveal
     const calmTime = this.isReducedMotion() ? 0 : this.elapsedTime;
-    this.coreGroup.rotation.y = calmTime * 0.14 + s * 2.2;
-    this.coreGroup.rotation.x = Math.sin(calmTime * 0.18) * 0.08 + s * 0.45;
-
-    if (this.tickRing) {
-      this.tickRing.rotation.z = -calmTime * 0.09 - s * 1.1;
-    }
-
-    this.orbitalLines.forEach((line, idx) => {
-      const dir = idx % 2 === 0 ? 1 : -1;
-      line.rotation.z = calmTime * (0.06 + idx * 0.018) * dir + s * 0.85 * dir;
-      const expand = 1 + THREE.MathUtils.smoothstep(s, 0.18, 0.78) * (0.28 + idx * 0.08);
-      line.scale.setScalar(expand * (0.76 + 0.24 * this.currentGather));
-    });
-
-    // Journey constellation anchor visibility & active warm amber highlight
-    const journeyVisibility =
-      THREE.MathUtils.smoothstep(s, 0.1, 0.2) * (1 - THREE.MathUtils.smoothstep(s, 0.34, 0.46));
-
-    if (this.milestoneLineMat) {
-      this.milestoneLineMat.opacity = journeyVisibility * 0.36;
-    }
-
-    this.milestoneMeshes.forEach((mesh, idx) => {
-      const isActive = idx === this.activeChapterIdx;
-      const mat = this.milestoneMaterials[idx];
-      if (mat) {
-        mat.color.setHex(isActive ? 0xf4a261 : 0x5ce1ff);
-        mat.opacity = journeyVisibility * (isActive ? 0.95 : 0.48);
-      }
-      mesh.scale.setScalar(isActive ? 1.55 + Math.sin(calmTime * 2.2) * 0.12 : 0.95);
-      mesh.rotation.y = calmTime * 0.65 + idx;
-    });
+    this.coreGroup.rotation.y = calmTime * 0.1 + s * 1.4;
+    this.coreGroup.rotation.x = Math.sin(calmTime * 0.16) * 0.05 + s * 0.25;
 
     // Smooth section-driven backdrop dimming (keeps Work, Skills & About crisp and high-contrast)
     this.currentBackdropDim += (this.targetBackdropDim - this.currentBackdropDim) * lerpRate;
@@ -1120,6 +1060,25 @@ export class SceneService {
       !isDesktopLab && this.targetBackdropDim > 0.85 && s > 0.6
         ? Math.min(this.currentBackdropDim, 0.36)
         : this.currentBackdropDim;
+
+    if (this.mainRouteMat) {
+      this.mainRouteMat.uniforms['uTime'].value = calmTime;
+      this.mainRouteMat.uniforms['uReveal'].value = Math.min(1, 0.58 + s * 0.72);
+      this.mainRouteMat.uniforms['uPointerEnergy'].value = this.pointerEnergy;
+      this.mainRouteMat.uniforms['uPointer'].value.copy(this.currentPointer);
+      this.mainRouteMat.uniforms['uAlpha'].value = 0.78 * effectiveDim;
+      this.mainRouteMat.uniforms['uWarmMix'].value = warmFinal * 0.55;
+    }
+
+    const branchProgress = THREE.MathUtils.smoothstep(s, 0.08, 0.52);
+    this.branchRouteMats.forEach((bMat, idx) => {
+      bMat.uniforms['uTime'].value = calmTime;
+      bMat.uniforms['uReveal'].value = THREE.MathUtils.clamp(branchProgress * 1.35 - idx * 0.22, 0, 1);
+      bMat.uniforms['uPointerEnergy'].value = this.pointerEnergy;
+      bMat.uniforms['uPointer'].value.copy(this.currentPointer);
+      bMat.uniforms['uAlpha'].value = 0.45 * effectiveDim;
+      bMat.uniforms['uWarmMix'].value = warmFinal * 0.45;
+    });
 
     // Shader uniforms
     if (this.coreMaterial) {

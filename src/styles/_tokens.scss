@@ -1,55 +1,62 @@
 :root {
-  /* Deep ink navy & blue-black studio surfaces */
-  --bg-void: #040812;
-  --bg-deep: #070d1c;
-  --bg-surface: #0b1326;
-  --bg-elevated: #0f1a33;
-  --bg-panel: rgba(9, 16, 33, 0.72);
-  --bg-panel-solid: rgba(11, 19, 38, 0.94);
+  /* Dark ink-navy studio surfaces (for Hero, Work, Capability Field, Lab, Contact) */
+  --bg-void: #070b14;
+  --bg-deep: #0b1120;
+  --bg-surface: #101726;
+  --bg-charcoal: #131720;
+  --bg-panel: rgba(13, 19, 32, 0.72);
+  --bg-panel-solid: #0f1522;
 
-  /* Light spectrum: cool cyan & electric blue primary */
-  --cyan: #5ce1ff;
-  --cyan-soft: rgba(92, 225, 255, 0.65);
-  --cyan-glow: rgba(92, 225, 255, 0.16);
-  --blue: #3b82f6;
-  --blue-soft: #78b4ff;
-  --blue-muted: rgba(120, 180, 255, 0.14);
+  /* Warm editorial paper surfaces (for Journey & About) */
+  --paper-bg: #f1ece2;
+  --paper-surface: #e8e1d4;
+  --paper-ink: #171c26;
+  --paper-muted: #505868;
+  --paper-faint: #757c8a;
+  --paper-rule: rgba(23, 28, 38, 0.14);
+  --paper-rule-strong: rgba(23, 28, 38, 0.28);
 
-  /* Restrained warm accent for milestones & active states */
-  --amber: #f4a261;
-  --coral: #e77b5e;
-  --amber-soft: rgba(244, 162, 97, 0.18);
-  --amber-border: rgba(244, 162, 97, 0.48);
+  /* Technical light: restrained cyan & steel electric blue */
+  --cyan: #67d5f0;
+  --cyan-soft: rgba(103, 213, 240, 0.55);
+  --blue: #4a82d8;
+  --blue-soft: #8eb6f0;
 
-  /* Typography colors */
-  --text-primary: #edf2f9;
-  --text-secondary: #a2b2cc;
-  --text-muted: #6c80a3;
-  --text-faint: #465775;
+  /* Warm human accent: coral / terracotta-amber */
+  --amber: #e28d57;
+  --coral: #c96240;
+  --coral-ink: #a8492b;
+  --amber-soft: rgba(226, 141, 87, 0.16);
+  --amber-border: rgba(226, 141, 87, 0.48);
 
-  /* Fine architectural hairlines */
-  --line-subtle: rgba(120, 180, 255, 0.11);
-  --line-medium: rgba(120, 180, 255, 0.22);
-  --line-strong: rgba(92, 225, 255, 0.42);
+  /* Dark-surface typography colors */
+  --text-primary: #ece9e1;
+  --text-secondary: #b0b6c2;
+  --text-muted: #7f899c;
+  --text-faint: #576074;
 
-  /* Type stacks */
+  /* Quiet hairline borders */
+  --line-subtle: rgba(236, 233, 225, 0.09);
+  --line-medium: rgba(236, 233, 225, 0.18);
+  --line-strong: rgba(103, 213, 240, 0.42);
+
+  /* Existing loaded font stacks — no new external font dependencies */
   --font-display: 'Space Grotesk', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --font-body: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', 'Consolas', monospace;
 
-  /* Spacing & Layout */
-  --container-max: 1240px;
-  --gutter: clamp(1.25rem, 4vw, 3rem);
-  --nav-height: 4.5rem;
-  --section-pad: clamp(5rem, 11vw, 9.5rem);
+  /* Layout & Spacing */
+  --container-max: 1180px;
+  --gutter: clamp(1.35rem, 4.5vw, 3.5rem);
+  --nav-height: 4.25rem;
+  --section-pad: clamp(4.75rem, 10vw, 8.75rem);
 
   /* Radii */
   --radius-xs: 2px;
-  --radius-sm: 6px;
-  --radius-md: 12px;
-  --radius-lg: 18px;
+  --radius-sm: 4px;
+  --radius-md: 8px;
 
-  /* Z-layers */
+  /* Explicit Z-layers */
   --z-canvas: 0;
   --z-grid: 1;
   --z-content: 10;
@@ -57,7 +64,7 @@
   --z-modal: 90;
   --z-skip: 100;
 
-  /* Easing */
+  /* Motion */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);
 }

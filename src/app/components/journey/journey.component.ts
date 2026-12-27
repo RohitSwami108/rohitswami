@@ -8,40 +8,34 @@ import { SceneService } from '../../services/scene.service';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <section id="journey" class="section journey" aria-labelledby="journey-heading">
+    <section id="journey" class="section section--paper journey" aria-labelledby="journey-heading">
       <div class="container">
         <header class="section-header" data-reveal>
           <div>
-            <span class="eyebrow eyebrow--amber">Learn → Build → Improve</span>
-            <h2 id="journey-heading" class="section-title">Journey</h2>
+            <span class="eyebrow">2020 – Present</span>
+            <h2 id="journey-heading" class="section-title">The path so far</h2>
             <p class="section-lead">
-              A steady path from frontend campaign interfaces into structured Angular upgrades,
-              enterprise integrations, and full-stack travel systems.
+              A look at how each role broadened what I worked on—from campaign interfaces and
+              advertising APIs to larger Angular applications, enterprise integrations, and
+              full-stack travel platforms.
             </p>
           </div>
-          <span class="section-meta">2020 — PRESENT · {{ chapters.length }} NODES</span>
+          <span class="section-meta">{{ chapters.length }} roles</span>
         </header>
 
-        <!-- Interactive constellation selector bar (keyboard & touch accessible) -->
+        <!-- Clean editorial chapter tabs on warm paper -->
         <div
-          class="constellation"
+          class="chapter-tabs"
           role="tablist"
           aria-label="Career chapters"
           data-reveal
         >
-          <div class="constellation__track" aria-hidden="true">
-            <div
-              class="constellation__progress"
-              [style.width.%]="progressPercent()"
-            ></div>
-          </div>
-
           @for (chapter of chapters; track chapter.id; let idx = $index) {
             <button
               type="button"
               role="tab"
-              class="node"
-              [class.node--active]="activeIndex() === idx"
+              class="chapter-tab"
+              [class.chapter-tab--active]="activeIndex() === idx"
               [attr.id]="'chapter-tab-' + chapter.id"
               [attr.aria-selected]="activeIndex() === idx"
               [attr.aria-controls]="'chapter-panel-' + chapter.id"
@@ -49,65 +43,53 @@ import { SceneService } from '../../services/scene.service';
               (click)="selectChapter(idx)"
               (keydown)="onTabKeydown($event, idx)"
             >
-              <span class="node__point" aria-hidden="true"></span>
-              <span class="node__code">{{ chapter.code }} · {{ chapter.threadStage }}</span>
-              <span class="node__company">{{ chapter.company }}</span>
-              <span class="node__years">{{ chapter.startYear }} — {{ chapter.endYear }}</span>
+              <span class="chapter-tab__years">{{ chapter.code }}</span>
+              <span class="chapter-tab__company">{{ chapter.company }}</span>
             </button>
           }
         </div>
 
-        <!-- Active chapter editorial detail card + Learning by building thread -->
         <div class="journey__grid">
           <article
-            class="chapter-detail tick-frame"
+            class="chapter-body"
             role="tabpanel"
             [attr.id]="'chapter-panel-' + activeChapter().id"
             [attr.aria-labelledby]="'chapter-tab-' + activeChapter().id"
             data-reveal
           >
-            <div class="chapter-detail__top">
-              <div>
-                <span class="chapter-detail__phase">{{ activeChapter().phaseLabel }}</span>
-                <h3 class="chapter-detail__company">{{ activeChapter().company }}</h3>
-                <p class="chapter-detail__role">{{ activeChapter().role }}</p>
-              </div>
-              <div class="chapter-detail__meta">
-                <span class="chapter-detail__period">{{ activeChapter().period }}</span>
-                <span class="chapter-detail__coord">{{ activeChapter().threadNote }}</span>
-              </div>
+            <div class="chapter-body__meta">
+              <span>{{ activeChapter().role }}</span>
+              <span class="sep" aria-hidden="true">·</span>
+              <span>{{ activeChapter().period }}</span>
             </div>
 
-            <div class="chapter-detail__rule" data-draw-line></div>
+            <h3 class="chapter-body__company">{{ activeChapter().company }}</h3>
+            <p class="chapter-body__phase">{{ activeChapter().phaseLabel }}</p>
 
-            <p class="chapter-detail__summary">{{ activeChapter().summary }}</p>
+            <p class="chapter-body__summary">{{ activeChapter().summary }}</p>
 
-            <div class="chapter-detail__list-wrap">
-              <h4 class="mini-label">Key work</h4>
-              <ul class="chapter-detail__list">
-                @for (item of activeChapter().focusAreas; track item) {
-                  <li>{{ item }}</li>
-                }
-              </ul>
-            </div>
+            <ul class="chapter-body__list">
+              @for (item of activeChapter().focusAreas; track item) {
+                <li>{{ item }}</li>
+              }
+            </ul>
 
-            <div class="chapter-detail__chips" aria-label="Technologies used">
+            <div class="chapter-body__tech" aria-label="Technologies used">
               @for (tech of activeChapter().technologies; track tech) {
                 <span class="chip">{{ tech }}</span>
               }
             </div>
 
             @if (relatedProjects().length) {
-              <div class="chapter-detail__projects">
-                <span class="mini-label">Connected work</span>
-                <div class="chapter-detail__project-links">
+              <div class="chapter-body__projects">
+                <span class="mini-label">Related work</span>
+                <div class="project-links">
                   @for (proj of relatedProjects(); track proj.id) {
                     <button
                       type="button"
-                      class="project-link-chip"
+                      class="project-link"
                       (click)="openRelatedProject(proj.id)"
                     >
-                      <span class="project-link-chip__code">{{ proj.code }}</span>
                       <span>{{ proj.title }}</span>
                       <span aria-hidden="true">↗</span>
                     </button>
@@ -117,32 +99,21 @@ import { SceneService } from '../../services/scene.service';
             }
           </article>
 
-          <!-- Clean public "Learning by building" reflection panel -->
-          <aside class="reflection tick-frame" aria-labelledby="reflection-heading" data-reveal>
+          <aside class="reflection" aria-labelledby="reflection-heading" data-reveal>
             <span class="eyebrow">{{ reflection.eyebrow }}</span>
-
             <h3 id="reflection-heading" class="reflection__title">
               {{ reflection.heading }}
             </h3>
-
             <p class="reflection__body">{{ reflection.body }}</p>
 
-            <ol class="thread-list" aria-label="Learn, build, improve cycle">
-              @for (step of reflection.stages; track step.stage; let last = $last) {
+            <ol class="progression">
+              @for (step of reflection.stages; track step.stage) {
                 <li
-                  class="thread-item"
-                  [class.thread-item--active]="activeChapter().threadStage === step.stage"
+                  class="progression__item"
+                  [class.progression__item--active]="activeChapter().threadStage === step.stage"
                 >
-                  <div class="thread-item__rail" aria-hidden="true">
-                    <span class="thread-item__dot"></span>
-                    @if (!last) {
-                      <span class="thread-item__line"></span>
-                    }
-                  </div>
-                  <div class="thread-item__copy">
-                    <span class="thread-item__label">{{ step.label }}</span>
-                    <span class="thread-item__detail">{{ step.detail }}</span>
-                  </div>
+                  <span class="progression__label">{{ step.label }}</span>
+                  <span class="progression__detail">{{ step.detail }}</span>
                 </li>
               }
             </ol>
@@ -152,385 +123,234 @@ import { SceneService } from '../../services/scene.service';
     </section>
   `,
   styles: `
-    .constellation {
-      position: relative;
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 1rem;
-      margin-bottom: 2.25rem;
-      padding-top: 1.5rem;
+    .chapter-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem 2.25rem;
+      border-bottom: 1px solid var(--paper-rule);
+      margin-bottom: clamp(2rem, 4vw, 3.25rem);
     }
 
-    .constellation__track {
-      position: absolute;
-      top: 1.92rem;
-      left: 6%;
-      right: 6%;
-      height: 1px;
-      background: var(--line-medium);
-      pointer-events: none;
-    }
-
-    .constellation__progress {
-      height: 100%;
-      background: linear-gradient(90deg, var(--cyan), var(--amber));
-      transition: width 0.45s var(--ease-out);
-    }
-
-    .node {
+    .chapter-tab {
       position: relative;
       display: flex;
       flex-direction: column;
       align-items: flex-start;
-      gap: 0.35rem;
-      padding: 1.85rem 1.25rem 1.15rem;
+      gap: 0.18rem;
+      padding: 0 0 1rem;
       text-align: left;
-      background: rgba(9, 16, 33, 0.56);
-      border: 1px solid var(--line-subtle);
-      border-radius: var(--radius-xs);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      transition: border-color 0.28s var(--ease-out), background-color 0.28s var(--ease-out), transform 0.28s var(--ease-out);
+      color: var(--paper-faint);
+      transition: color 0.22s var(--ease-out);
     }
 
-    .node:hover {
-      border-color: var(--line-strong);
-      background: rgba(12, 22, 44, 0.72);
-    }
-
-    .node--active {
-      border-color: var(--amber-border);
-      background: rgba(17, 25, 48, 0.86);
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
-    }
-
-    .node__point {
+    .chapter-tab::after {
+      content: '';
       position: absolute;
-      top: 0.14rem;
-      left: 1.25rem;
-      width: 11px;
-      height: 11px;
-      border-radius: 50%;
-      background: var(--bg-deep);
-      border: 2px solid var(--cyan);
-      transition: border-color 0.28s var(--ease-out), background-color 0.28s var(--ease-out), box-shadow 0.28s var(--ease-out);
+      left: 0;
+      right: 0;
+      bottom: -1px;
+      height: 2px;
+      background: var(--coral);
+      transform: scaleX(0);
+      transform-origin: left;
+      transition: transform 0.28s var(--ease-out);
     }
 
-    .node--active .node__point {
-      border-color: var(--amber);
-      background: var(--amber);
-      box-shadow: 0 0 16px rgba(244, 162, 97, 0.7);
+    .chapter-tab:hover {
+      color: var(--paper-ink);
     }
 
-    .node__code {
-      font-family: var(--font-mono);
-      font-size: 0.66rem;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      color: var(--cyan);
+    .chapter-tab--active {
+      color: var(--paper-ink);
     }
 
-    .node--active .node__code {
-      color: var(--amber);
+    .chapter-tab--active::after {
+      transform: scaleX(1);
     }
 
-    .node__company {
-      font-family: var(--font-display);
-      font-size: clamp(1rem, 1.45vw, 1.22rem);
-      font-weight: 500;
-      color: var(--text-primary);
-    }
-
-    .node__years {
+    .chapter-tab__years {
       font-family: var(--font-mono);
       font-size: 0.7rem;
-      color: var(--text-muted);
+      color: inherit;
+    }
+
+    .chapter-tab--active .chapter-tab__years {
+      color: var(--coral-ink);
+    }
+
+    .chapter-tab__company {
+      font-family: var(--font-display);
+      font-size: clamp(1.1rem, 1.8vw, 1.35rem);
+      font-weight: 500;
     }
 
     .journey__grid {
       display: grid;
-      grid-template-columns: minmax(0, 1.5fr) minmax(270px, 0.82fr);
-      gap: 1.75rem;
+      grid-template-columns: minmax(0, 1.45fr) minmax(260px, 0.85fr);
+      gap: clamp(2.5rem, 5vw, 5rem);
       align-items: start;
     }
 
-    .chapter-detail {
-      padding: clamp(1.5rem, 3vw, 2.5rem);
-      background: var(--bg-panel);
-      border: 1px solid var(--line-medium);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border-radius: var(--radius-xs);
-    }
-
-    .chapter-detail__top {
+    .chapter-body__meta {
       display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 1.25rem;
       flex-wrap: wrap;
-    }
-
-    .chapter-detail__phase {
-      display: block;
+      gap: 0.45rem;
       font-family: var(--font-mono);
-      font-size: 0.7rem;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      color: var(--amber);
-      margin-bottom: 0.45rem;
-    }
-
-    .chapter-detail__company {
-      font-size: clamp(1.55rem, 2.8vw, 2.2rem);
-      font-weight: 500;
-    }
-
-    .chapter-detail__role {
-      margin-top: 0.25rem;
-      color: var(--blue-soft);
-      font-size: 1rem;
-    }
-
-    .chapter-detail__meta {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-end;
-      gap: 0.3rem;
-      font-family: var(--font-mono);
-      text-align: right;
-    }
-
-    .chapter-detail__period {
       font-size: 0.76rem;
-      color: var(--text-primary);
+      color: var(--coral-ink);
+      margin-bottom: 0.65rem;
     }
 
-    .chapter-detail__coord {
-      font-size: 0.66rem;
-      letter-spacing: 0.08em;
-      color: var(--text-muted);
+    .sep {
+      opacity: 0.5;
     }
 
-    .chapter-detail__rule {
-      height: 1px;
-      margin-block: 1.5rem;
-      background: linear-gradient(90deg, var(--amber-border), var(--line-subtle) 60%, transparent);
+    .chapter-body__company {
+      font-size: clamp(1.9rem, 3.2vw, 2.75rem);
+      font-weight: 500;
+      color: var(--paper-ink);
     }
 
-    .chapter-detail__summary {
-      color: var(--text-secondary);
-      font-size: 1.02rem;
-      line-height: 1.68;
-      max-width: 65ch;
+    .chapter-body__phase {
+      margin-top: 0.35rem;
+      font-family: var(--font-display);
+      font-size: 1.12rem;
+      color: var(--paper-muted);
     }
 
-    .chapter-detail__list-wrap {
+    .chapter-body__summary {
       margin-top: 1.5rem;
+      max-width: 60ch;
+      font-size: 1.04rem;
+      line-height: 1.72;
+      color: var(--paper-ink);
+    }
+
+    .chapter-body__list {
+      margin: 1.4rem 0 0;
+      padding-left: 1.2rem;
+      display: grid;
+      gap: 0.6rem;
+      max-width: 58ch;
+      font-size: 0.96rem;
+      color: var(--paper-muted);
+    }
+
+    .chapter-body__list li::marker {
+      color: var(--coral);
+    }
+
+    .chapter-body__tech {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.42rem;
+      margin-top: 1.75rem;
+    }
+
+    .chapter-body__projects {
+      margin-top: 1.75rem;
+      padding-top: 1.25rem;
+      border-top: 1px solid var(--paper-rule);
     }
 
     .mini-label {
       display: block;
       font-family: var(--font-mono);
-      font-size: 0.66rem;
-      letter-spacing: 0.14em;
+      font-size: 0.68rem;
+      letter-spacing: 0.08em;
       text-transform: uppercase;
-      color: var(--text-muted);
-      margin-bottom: 0.7rem;
+      color: var(--paper-faint);
+      margin-bottom: 0.65rem;
     }
 
-    .chapter-detail__list {
-      margin: 0;
-      padding-left: 1.15rem;
-      display: grid;
-      gap: 0.55rem;
-      color: var(--text-secondary);
-      font-size: 0.94rem;
-    }
-
-    .chapter-detail__list li::marker {
-      color: var(--cyan);
-    }
-
-    .chapter-detail__chips {
+    .project-links {
       display: flex;
       flex-wrap: wrap;
-      gap: 0.45rem;
-      margin-top: 1.75rem;
-      padding-top: 1.25rem;
-      border-top: 1px solid var(--line-subtle);
+      gap: 0.6rem 1.25rem;
     }
 
-    .chapter-detail__projects {
-      margin-top: 1.35rem;
-      padding-top: 1.15rem;
-      border-top: 1px solid var(--line-subtle);
-    }
-
-    .chapter-detail__project-links {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.55rem;
-    }
-
-    .project-link-chip {
+    .project-link {
       display: inline-flex;
       align-items: center;
-      gap: 0.5rem;
-      padding: 0.46rem 0.78rem;
-      background: rgba(92, 225, 255, 0.06);
-      border: 1px solid rgba(92, 225, 255, 0.28);
-      border-radius: var(--radius-xs);
-      font-size: 0.82rem;
-      color: var(--text-primary);
-      transition: border-color 0.24s var(--ease-out), background-color 0.24s var(--ease-out);
+      gap: 0.4rem;
+      padding-bottom: 0.2rem;
+      font-size: 0.92rem;
+      font-weight: 500;
+      color: var(--paper-ink);
+      border-bottom: 1px solid var(--paper-rule-strong);
+      transition: color 0.22s var(--ease-out), border-color 0.22s var(--ease-out);
     }
 
-    .project-link-chip:hover {
-      border-color: var(--amber-border);
-      background: rgba(244, 162, 97, 0.1);
+    .project-link:hover {
+      color: var(--coral-ink);
+      border-bottom-color: var(--coral);
     }
 
-    .project-link-chip__code {
-      font-family: var(--font-mono);
-      font-size: 0.64rem;
-      letter-spacing: 0.1em;
-      color: var(--cyan);
-    }
-
-    /* Clean "Learning by building" panel */
+    /* Warm editorial side note — no glowing box */
     .reflection {
-      padding: clamp(1.5rem, 2.8vw, 2.1rem);
-      background: rgba(9, 16, 33, 0.74);
-      border: 1px solid var(--line-medium);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border-radius: var(--radius-xs);
+      padding: 1.75rem 0 0;
+      border-top: 2px solid var(--paper-ink);
     }
 
     .reflection .eyebrow {
-      margin-bottom: 0.65rem;
+      margin-bottom: 0.5rem;
     }
 
     .reflection__title {
       font-size: 1.45rem;
       font-weight: 500;
-      margin-bottom: 0.9rem;
+      color: var(--paper-ink);
+      margin-bottom: 0.85rem;
     }
 
     .reflection__body {
-      color: var(--text-secondary);
-      font-size: 0.95rem;
-      line-height: 1.68;
+      font-size: 0.96rem;
+      line-height: 1.7;
+      color: var(--paper-muted);
     }
 
-    .thread-list {
+    .progression {
+      margin: 1.75rem 0 0;
+      padding: 0;
       list-style: none;
-      margin: 1.65rem 0 0;
-      padding: 1.35rem 0 0;
-      border-top: 1px solid var(--line-subtle);
       display: grid;
       gap: 0;
+      border-top: 1px solid var(--paper-rule);
     }
 
-    .thread-item {
+    .progression__item {
       display: grid;
-      grid-template-columns: 18px minmax(0, 1fr);
-      gap: 0.85rem;
-      padding-bottom: 1rem;
-      opacity: 0.72;
-      transition: opacity 0.28s var(--ease-out);
+      gap: 0.16rem;
+      padding: 0.85rem 0;
+      border-bottom: 1px solid var(--paper-rule);
+      opacity: 0.62;
+      transition: opacity 0.25s var(--ease-out);
     }
 
-    .thread-item:last-child {
-      padding-bottom: 0;
-    }
-
-    .thread-item--active {
+    .progression__item--active {
       opacity: 1;
     }
 
-    .thread-item__rail {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
+    .progression__label {
+      font-family: var(--font-display);
+      font-size: 0.96rem;
+      font-weight: 600;
+      color: var(--paper-ink);
     }
 
-    .thread-item__dot {
-      width: 9px;
-      height: 9px;
-      margin-top: 0.28rem;
-      border-radius: 50%;
-      border: 1.5px solid var(--cyan);
-      background: var(--bg-deep);
-      flex-shrink: 0;
+    .progression__item--active .progression__label {
+      color: var(--coral-ink);
     }
 
-    .thread-item--active .thread-item__dot {
-      border-color: var(--amber);
-      background: var(--amber);
-      box-shadow: 0 0 12px rgba(244, 162, 97, 0.65);
-    }
-
-    .thread-item__line {
-      flex: 1;
-      width: 1px;
-      min-height: 1.5rem;
-      margin-top: 0.35rem;
-      background: linear-gradient(180deg, rgba(92, 225, 255, 0.45), rgba(120, 180, 255, 0.16));
-    }
-
-    .thread-item__copy {
-      display: grid;
-      gap: 0.18rem;
-    }
-
-    .thread-item__label {
-      font-family: var(--font-mono);
-      font-size: 0.72rem;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      color: var(--cyan);
-    }
-
-    .thread-item--active .thread-item__label {
-      color: var(--amber);
-    }
-
-    .thread-item__detail {
+    .progression__detail {
       font-size: 0.86rem;
-      color: var(--text-secondary);
-      line-height: 1.5;
+      color: var(--paper-muted);
     }
 
-    @media (max-width: 960px) {
+    @media (max-width: 900px) {
       .journey__grid {
         grid-template-columns: 1fr;
-      }
-
-      .chapter-detail__meta {
-        align-items: flex-start;
-        text-align: left;
-      }
-    }
-
-    @media (max-width: 720px) {
-      .constellation {
-        grid-template-columns: 1fr;
-        padding-top: 0;
-      }
-
-      .constellation__track {
-        display: none;
-      }
-
-      .node {
-        padding: 1rem 1rem 1rem 2.4rem;
-      }
-
-      .node__point {
-        top: 1.22rem;
-        left: 0.95rem;
+        gap: 2.5rem;
       }
     }
   `,
@@ -547,11 +367,6 @@ export class JourneyComponent {
   protected readonly relatedProjects = computed(() => {
     const ids = new Set(this.activeChapter().relatedProjectIds);
     return PROJECTS_DATA.filter((p) => ids.has(p.id));
-  });
-
-  protected readonly progressPercent = computed(() => {
-    if (this.chapters.length <= 1) return 100;
-    return (this.activeIndex() / (this.chapters.length - 1)) * 100;
   });
 
   protected selectChapter(index: number): void {
