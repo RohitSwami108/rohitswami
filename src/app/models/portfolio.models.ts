@@ -5,10 +5,14 @@ export type ProjectVisualPattern =
   | 'signals'
   | 'constellation';
 
-export type NavSectionId = 'hero' | 'journey' | 'work' | 'skills' | 'about' | 'contact';
+export type NavSectionId = 'hero' | 'journey' | 'work' | 'skills' | 'lab' | 'about' | 'contact';
+
+export type CoreMaterialMode = 'surface' | 'wireframe' | 'points';
+
+export type ProgressionStage = 'learn' | 'build' | 'improve';
 
 export interface NavItem {
-  id: Exclude<NavSectionId, 'hero'>;
+  id: Exclude<NavSectionId, 'hero' | 'lab'>;
   label: string;
   index: string;
 }
@@ -19,11 +23,8 @@ export interface ProfileData {
   conceptTitle: string;
   tagline: string;
   heroStatus: string;
-  /** Replace with Rohit's verified email address (e.g. 'name@domain.com'). Leave empty to display an editable draft prompt. */
   email: string;
-  /** Add verified social/profile links here only when Rohit wants them published. */
   socialLinks: ProfileLink[];
-  /** Editable location note (leave empty to hide). */
   location: string;
   aboutLead: string;
   aboutParagraphs: string[];
@@ -51,25 +52,41 @@ export interface JourneyChapter {
   startYear: string;
   endYear: string;
   phaseLabel: string;
+  threadStage: ProgressionStage;
+  threadNote: string;
   coordinates: string;
   summary: string;
   focusAreas: string[];
   technologies: string[];
+  /** Optional IDs linking this chapter directly to projects in PROJECTS_DATA */
+  relatedProjectIds: string[];
   /** Normalized 3D anchor position used by the Three.js constellation */
   constellationAnchor: { x: number; y: number; z: number };
 }
 
-export interface DraftReflection {
-  isDraft: boolean;
-  label: string;
+export interface LearningReflection {
+  eyebrow: string;
   heading: string;
-  placeholderBody: string;
-  prompts: string[];
+  body: string;
+  stages: {
+    stage: ProgressionStage;
+    label: string;
+    detail: string;
+  }[];
 }
 
 export interface ProjectLink {
   label: string;
   url: string;
+}
+
+export interface ProjectCaseStudy {
+  /** What the platform is for */
+  context: string;
+  /** Optional learning or engineering focus developed/improved */
+  engineeringFocus?: string;
+  /** Optional concise note on systems/integration pairing */
+  architectureNote?: string;
 }
 
 export interface ProjectItem {
@@ -78,22 +95,21 @@ export interface ProjectItem {
   title: string;
   subtitle: string;
   company: string;
+  chapterId?: string;
+  threadStage?: ProgressionStage;
   date: string;
   role: string;
   shortDescription: string;
+  /** My contribution: CV-backed work performed */
   contributions: string[];
+  /** Systems and technologies used */
   technologies: string[];
+  /** Connected skill domains to link work back to the Skills map */
+  skillDomains?: Exclude<SkillGroupId, 'exploring'>[];
   pattern: ProjectVisualPattern;
   coordinates: string;
-  /** Optional external/live/repository links — leave empty when restricted or private. */
   links?: ProjectLink[];
-  /** Optional extended case study sections Rohit can expand over time. */
-  caseStudy?: {
-    overview: string;
-    architectureNote?: string;
-    highlights: string[];
-    placeholderNote?: string;
-  };
+  caseStudy?: ProjectCaseStudy;
 }
 
 export type SkillGroupId = 'frontend' | 'backend' | 'data' | 'engineering' | 'exploring';
@@ -111,7 +127,7 @@ export interface SkillMapNode {
   id: string;
   label: string;
   group: Exclude<SkillGroupId, 'exploring'>;
-  /** ViewBox coordinates inside 900x440 SVG */
+  /** ViewBox coordinates inside 960x440 SVG */
   x: number;
   y: number;
   primary?: boolean;

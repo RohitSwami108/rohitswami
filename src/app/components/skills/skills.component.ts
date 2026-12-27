@@ -1,8 +1,7 @@
-import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { SKILL_GROUPS, SKILL_MAP_EDGES, SKILL_MAP_NODES } from '../../data/portfolio.data';
 import { SkillGroupId, SkillMapNode } from '../../models/portfolio.models';
-
-type MapFilter = 'all' | Exclude<SkillGroupId, 'exploring'>;
+import { MotionService, SkillDomainFilter } from '../../services/motion.service';
 
 @Component({
   selector: 'app-skills',
@@ -22,6 +21,27 @@ type MapFilter = 'all' | Exclude<SkillGroupId, 'exploring'>;
           </div>
           <span class="section-meta">4 CORE DOMAINS · 1 LEARNING TRACK</span>
         </header>
+
+        <!-- Learn -> Build -> Improve connector thread -->
+        <div class="thread-strip" aria-label="Skill progression thread" data-reveal>
+          <div class="thread-step">
+            <span class="thread-dot thread-dot--cyan" aria-hidden="true"></span>
+            <span class="thread-word">Learn</span>
+            <span class="thread-desc">Frontend foundations &amp; APIs</span>
+          </div>
+          <span class="thread-line" aria-hidden="true"></span>
+          <div class="thread-step">
+            <span class="thread-dot thread-dot--blue" aria-hidden="true"></span>
+            <span class="thread-word">Build</span>
+            <span class="thread-desc">Reusable Angular &amp; backend services</span>
+          </div>
+          <span class="thread-line" aria-hidden="true"></span>
+          <div class="thread-step">
+            <span class="thread-dot thread-dot--amber" aria-hidden="true"></span>
+            <span class="thread-word">Improve</span>
+            <span class="thread-desc">Testing, architecture, cloud &amp; scale</span>
+          </div>
+        </div>
 
         <!-- Keyboard-accessible group selector -->
         <div
@@ -43,23 +63,25 @@ type MapFilter = 'all' | Exclude<SkillGroupId, 'exploring'>;
           }
         </div>
 
-        <!-- Connected Skill Map (SVG) -->
+        <!-- Desktop / Tablet: Responsive SVG skill map (zero scrollbars) -->
         <div class="skill-map tick-frame" data-reveal>
           <svg
-            viewBox="0 0 900 420"
+            viewBox="0 0 960 440"
+            preserveAspectRatio="xMidYMid meet"
             class="skill-map__svg"
             role="img"
             aria-label="Connected diagram linking Angular frontend skills through REST APIs to ASP.NET Core, EF Core, and SQL Server"
           >
-            <!-- Faint domain column guides -->
-            <text x="80" y="34" class="domain-label">FRONTEND</text>
-            <text x="338" y="34" class="domain-label">BRIDGE</text>
-            <text x="556" y="34" class="domain-label">BACKEND</text>
-            <text x="742" y="34" class="domain-label">DATA</text>
+            <!-- Faint domain headers -->
+            <text x="160" y="34" text-anchor="middle" class="domain-label">FRONTEND</text>
+            <text x="398" y="34" text-anchor="middle" class="domain-label">BRIDGE</text>
+            <text x="606" y="34" text-anchor="middle" class="domain-label">BACKEND</text>
+            <text x="836" y="34" text-anchor="middle" class="domain-label">DATA</text>
 
-            <line x1="315" y1="46" x2="315" y2="394" class="guide-line" />
-            <line x1="490" y1="46" x2="490" y2="394" class="guide-line" />
-            <line x1="670" y1="46" x2="670" y2="394" class="guide-line" />
+            <!-- Subtle vertical domain dividers -->
+            <line x1="308" y1="48" x2="308" y2="414" class="guide-line" />
+            <line x1="458" y1="48" x2="458" y2="414" class="guide-line" />
+            <line x1="738" y1="48" x2="738" y2="414" class="guide-line" />
 
             <!-- Connection edges -->
             @for (edge of resolvedEdges(); track edge.key) {
@@ -90,19 +112,19 @@ type MapFilter = 'all' | Exclude<SkillGroupId, 'exploring'>;
                 <circle
                   [attr.cx]="node.x"
                   [attr.cy]="node.y"
-                  [attr.r]="node.primary ? 13 : 8"
+                  [attr.r]="node.primary ? 14 : 9"
                   class="node-halo"
                 />
                 <circle
                   [attr.cx]="node.x"
                   [attr.cy]="node.y"
-                  [attr.r]="node.primary ? 6 : 4.2"
+                  [attr.r]="node.primary ? 6.5 : 4.5"
                   class="node-core"
                   [class.node-core--amber]="node.primary && isNodeActive(node)"
                 />
                 <text
                   [attr.x]="node.x"
-                  [attr.y]="node.y + (node.primary ? 27 : 21)"
+                  [attr.y]="node.y + (node.primary ? 29 : 23)"
                   text-anchor="middle"
                   class="node-label"
                   [class.node-label--primary]="node.primary"
@@ -112,6 +134,36 @@ type MapFilter = 'all' | Exclude<SkillGroupId, 'exploring'>;
               </g>
             }
           </svg>
+        </div>
+
+        <!-- Narrow screens: Clean grouped vertical flow replacing wide SVG -->
+        <div class="mobile-flow" aria-label="Grouped skill connections" data-reveal>
+          @for (group of orderedFlowGroups(); track group.id; let last = $last) {
+            <button
+              type="button"
+              class="flow-stage"
+              [class.flow-stage--active]="activeFilter() === group.id"
+              [class.flow-stage--dim]="activeFilter() !== 'all' && activeFilter() !== group.id"
+              [attr.aria-pressed]="activeFilter() === group.id"
+              (click)="setFilter(group.id)"
+            >
+              <span class="flow-stage__node" aria-hidden="true"></span>
+              <div class="flow-stage__content">
+                <div class="flow-stage__top">
+                  <span class="flow-stage__code">{{ group.code }}</span>
+                  <span class="flow-stage__title">{{ group.title }}</span>
+                </div>
+                <div class="flow-stage__items">
+                  @for (skill of group.skills; track skill) {
+                    <span class="chip">{{ skill }}</span>
+                  }
+                </div>
+              </div>
+            </button>
+            @if (!last) {
+              <div class="flow-connector" aria-hidden="true"></div>
+            }
+          }
         </div>
 
         <!-- Clear structured text cards for full readability & screen readers -->
@@ -158,6 +210,66 @@ type MapFilter = 'all' | Exclude<SkillGroupId, 'exploring'>;
     </section>
   `,
   styles: `
+    .thread-strip {
+      display: flex;
+      align-items: center;
+      gap: 0.9rem;
+      margin-bottom: 1.5rem;
+      padding: 0.85rem 1.15rem;
+      background: rgba(7, 13, 28, 0.56);
+      border: 1px solid var(--line-subtle);
+      border-radius: var(--radius-xs);
+      flex-wrap: wrap;
+    }
+
+    .thread-step {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .thread-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .thread-dot--cyan {
+      background: var(--cyan);
+      box-shadow: 0 0 10px rgba(92, 225, 255, 0.6);
+    }
+
+    .thread-dot--blue {
+      background: var(--blue-soft);
+      box-shadow: 0 0 10px rgba(120, 180, 255, 0.55);
+    }
+
+    .thread-dot--amber {
+      background: var(--amber);
+      box-shadow: 0 0 10px rgba(244, 162, 97, 0.65);
+    }
+
+    .thread-word {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--text-primary);
+    }
+
+    .thread-desc {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .thread-line {
+      flex: 1;
+      min-width: 1.5rem;
+      height: 1px;
+      background: linear-gradient(90deg, rgba(92, 225, 255, 0.45), rgba(244, 162, 97, 0.35));
+    }
+
     .map-controls {
       display: flex;
       flex-wrap: wrap;
@@ -190,48 +302,50 @@ type MapFilter = 'all' | Exclude<SkillGroupId, 'exploring'>;
       font-weight: 600;
     }
 
+    /* Desktop/tablet SVG skill map — fits container cleanly with NO scrollbars */
     .skill-map {
       background: rgba(7, 13, 28, 0.76);
       border: 1px solid var(--line-medium);
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
       border-radius: var(--radius-xs);
-      padding: clamp(0.75rem, 2vw, 1.5rem);
+      padding: clamp(0.75rem, 1.8vw, 1.35rem);
       margin-bottom: 2rem;
-      overflow-x: auto;
+      overflow: hidden;
     }
 
     .skill-map__svg {
+      display: block;
       width: 100%;
-      min-width: 640px;
       height: auto;
+      max-width: 100%;
     }
 
     .domain-label {
       font-family: var(--font-mono);
-      font-size: 10px;
+      font-size: 11px;
       letter-spacing: 0.16em;
-      fill: rgba(108, 128, 163, 0.65);
+      fill: rgba(140, 162, 198, 0.72);
     }
 
     .guide-line {
-      stroke: rgba(120, 180, 255, 0.09);
+      stroke: rgba(120, 180, 255, 0.1);
       stroke-dasharray: 4 6;
     }
 
     .map-edge {
-      stroke: rgba(92, 225, 255, 0.24);
-      stroke-width: 1.25;
+      stroke: rgba(92, 225, 255, 0.26);
+      stroke-width: 1.35;
       transition: stroke 0.3s var(--ease-out), stroke-opacity 0.3s var(--ease-out);
     }
 
     .map-edge--active {
-      stroke: rgba(92, 225, 255, 0.72);
-      stroke-width: 1.6;
+      stroke: rgba(92, 225, 255, 0.78);
+      stroke-width: 1.7;
     }
 
     .map-edge--dim {
-      stroke-opacity: 0.07;
+      stroke-opacity: 0.08;
     }
 
     .map-node {
@@ -242,7 +356,7 @@ type MapFilter = 'all' | Exclude<SkillGroupId, 'exploring'>;
 
     .map-node:focus-visible .node-halo {
       stroke: var(--cyan);
-      stroke-width: 2;
+      stroke-width: 2.2;
     }
 
     .map-node--dim {
@@ -251,7 +365,7 @@ type MapFilter = 'all' | Exclude<SkillGroupId, 'exploring'>;
 
     .node-halo {
       fill: rgba(92, 225, 255, 0.08);
-      stroke: rgba(92, 225, 255, 0.24);
+      stroke: rgba(92, 225, 255, 0.26);
       stroke-width: 1;
       transition: fill 0.25s var(--ease-out), stroke 0.25s var(--ease-out);
     }
@@ -267,15 +381,95 @@ type MapFilter = 'all' | Exclude<SkillGroupId, 'exploring'>;
 
     .node-label {
       font-family: var(--font-mono);
-      font-size: 10.5px;
+      font-size: 11.5px;
       fill: var(--text-secondary);
       pointer-events: none;
     }
 
     .node-label--primary {
-      font-size: 11.5px;
+      font-size: 12.5px;
       font-weight: 500;
       fill: var(--text-primary);
+    }
+
+    /* Mobile vertical flow (hidden on desktop) */
+    .mobile-flow {
+      display: none;
+      margin-bottom: 1.75rem;
+    }
+
+    .flow-stage {
+      width: 100%;
+      display: flex;
+      align-items: flex-start;
+      gap: 0.9rem;
+      text-align: left;
+      padding: 1rem 1.05rem;
+      background: rgba(7, 13, 28, 0.78);
+      border: 1px solid var(--line-subtle);
+      border-radius: var(--radius-xs);
+      transition: border-color 0.25s var(--ease-out), opacity 0.25s var(--ease-out);
+    }
+
+    .flow-stage--active {
+      border-color: var(--cyan);
+    }
+
+    .flow-stage--dim {
+      opacity: 0.45;
+    }
+
+    .flow-stage__node {
+      margin-top: 0.25rem;
+      width: 10px;
+      height: 10px;
+      flex-shrink: 0;
+      border-radius: 50%;
+      background: var(--cyan);
+      box-shadow: 0 0 10px rgba(92, 225, 255, 0.5);
+    }
+
+    .flow-stage--active .flow-stage__node {
+      background: var(--amber);
+      box-shadow: 0 0 12px rgba(244, 162, 97, 0.65);
+    }
+
+    .flow-stage__content {
+      display: grid;
+      gap: 0.6rem;
+      width: 100%;
+    }
+
+    .flow-stage__top {
+      display: flex;
+      align-items: baseline;
+      gap: 0.6rem;
+    }
+
+    .flow-stage__code {
+      font-family: var(--font-mono);
+      font-size: 0.64rem;
+      letter-spacing: 0.14em;
+      color: var(--cyan);
+    }
+
+    .flow-stage__title {
+      font-family: var(--font-display);
+      font-size: 1.05rem;
+      color: var(--text-primary);
+    }
+
+    .flow-stage__items {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+    }
+
+    .flow-connector {
+      width: 1px;
+      height: 14px;
+      margin-left: 1.32rem;
+      background: linear-gradient(180deg, var(--cyan), rgba(120, 180, 255, 0.22));
     }
 
     .groups-grid {
@@ -382,6 +576,21 @@ type MapFilter = 'all' | Exclude<SkillGroupId, 'exploring'>;
       }
     }
 
+    @media (max-width: 720px) {
+      .skill-map {
+        display: none;
+      }
+
+      .mobile-flow {
+        display: flex;
+        flex-direction: column;
+      }
+
+      .thread-line {
+        display: none;
+      }
+    }
+
     @media (max-width: 600px) {
       .groups-grid {
         grid-template-columns: 1fr;
@@ -390,13 +599,22 @@ type MapFilter = 'all' | Exclude<SkillGroupId, 'exploring'>;
   `,
 })
 export class SkillsComponent {
+  private readonly motion = inject(MotionService);
+
   protected readonly nodes = SKILL_MAP_NODES;
   protected readonly coreGroups = SKILL_GROUPS.filter((g) => !g.isLearningGoal);
   protected readonly exploringGroup = computed(() =>
     SKILL_GROUPS.find((g) => g.isLearningGoal)
   );
 
-  protected readonly filterControls: { id: MapFilter; label: string }[] = [
+  protected readonly orderedFlowGroups = computed(() => {
+    const order: Exclude<SkillGroupId, 'exploring'>[] = ['frontend', 'engineering', 'backend', 'data'];
+    return order
+      .map((id) => this.coreGroups.find((g) => g.id === id))
+      .filter((g): g is (typeof this.coreGroups)[number] & { id: Exclude<SkillGroupId, 'exploring'> } => !!g);
+  });
+
+  protected readonly filterControls: { id: SkillDomainFilter; label: string }[] = [
     { id: 'all', label: 'All systems' },
     { id: 'frontend', label: 'Frontend' },
     { id: 'engineering', label: 'Engineering' },
@@ -404,7 +622,7 @@ export class SkillsComponent {
     { id: 'data', label: 'Data' },
   ];
 
-  protected readonly activeFilter = signal<MapFilter>('all');
+  protected readonly activeFilter = this.motion.selectedSkillDomain;
 
   private readonly nodeById = new Map(SKILL_MAP_NODES.map((n) => [n.id, n]));
 
@@ -430,7 +648,8 @@ export class SkillsComponent {
     return f === 'all' || node.group === f;
   }
 
-  protected setFilter(filter: MapFilter): void {
-    this.activeFilter.set(filter === this.activeFilter() && filter !== 'all' ? 'all' : filter);
+  protected setFilter(filter: SkillDomainFilter): void {
+    const current = this.activeFilter();
+    this.activeFilter.set(filter === current && filter !== 'all' ? 'all' : filter);
   }
 }

@@ -1,6 +1,7 @@
 import { Injectable, NgZone, inject, signal } from '@angular/core';
 import * as THREE from 'three';
 import { JOURNEY_CHAPTERS } from '../data/portfolio.data';
+import { CoreMaterialMode } from '../models/portfolio.models';
 
 const CORE_VERTEX_SHADER = /* glsl */ `
   uniform float uTime;
@@ -46,6 +47,7 @@ const CORE_FRAGMENT_SHADER = /* glsl */ `
   uniform float uTime;
   uniform float uScroll;
   uniform float uWarmAccent;
+  uniform float uSurfaceAlpha;
   uniform vec2 uPointer;
 
   varying vec3 vNormalWorld;
@@ -85,13 +87,54 @@ const CORE_FRAGMENT_SHADER = /* glsl */ `
 
     // Subtle restrained warm amber highlight near active milestones
     float warmMask = fresnel * smoothstep(-0.2, 0.9, N.x + N.y * 0.4) * (0.28 + 0.72 * uWarmAccent);
-    color = mix(color, warmAmber, clamp(warmMask * 0.52, 0.0, 0.55));
+    color = mix(color, warmAmber, clamp(warmMask * 0.58, 0.0, 0.62));
 
     // Gently fade core presence during the Work cluster phase so project cards stay crisp
     float alpha = mix(0.84, 0.58, smoothstep(0.35, 0.62, uScroll));
-    alpha = max(alpha, fresnel * 0.92);
+    alpha = max(alpha, fresnel * 0.92) * uSurfaceAlpha;
 
     gl_FragColor = vec4(color, alpha);
+  }
+`;
+
+const CORE_POINTS_VERTEX_SHADER = /* glsl */ `
+  uniform float uTime;
+  uniform float uScroll;
+  uniform float uGather;
+  uniform float uPixelRatio;
+  uniform vec2 uPointer;
+
+  varying float vRim;
+
+  void main() {
+    vec3 dir = normalize(position);
+    float w1 = sin(dir.x * 4.2 + uTime * 0.45) * cos(dir.y * 3.8 - uTime * 0.32);
+    float w2 = sin(dir.z * 5.6 - uTime * 0.28 + dir.x * 2.1);
+    float wave = (w1 * 0.65 + w2 * 0.35);
+    float amp = mix(0.085, 0.04, smoothstep(0.35, 0.85, uScroll));
+    float radiusScale = mix(0.62, 1.0, uGather) + wave * amp + dot(dir.xy, uPointer) * 0.045;
+
+    vec3 displaced = position * radiusScale;
+    vec4 mvPosition = modelViewMatrix * vec4(displaced, 1.0);
+    gl_Position = projectionMatrix * mvPosition;
+    gl_PointSize = clamp(2.1 * uPixelRatio * (8.5 / max(-mvPosition.z, 1.5)), 1.5, 5.2);
+    vRim = 0.5 + 0.5 * wave;
+  }
+`;
+
+const CORE_POINTS_FRAGMENT_SHADER = /* glsl */ `
+  uniform float uPointsAlpha;
+  uniform float uWarmAccent;
+  varying float vRim;
+
+  void main() {
+    float dist = length(gl_PointCoord - vec2(0.5));
+    if (dist > 0.5) discard;
+    float soft = smoothstep(0.5, 0.08, dist);
+    vec3 cyan = vec3(0.36, 0.88, 1.0);
+    vec3 amber = vec3(0.957, 0.635, 0.380);
+    vec3 col = mix(cyan, amber, clamp(uWarmAccent * 0.55 + vRim * 0.18, 0.0, 0.72));
+    gl_FragColor = vec4(col, soft * uPointsAlpha);
   }
 `;
 
@@ -187,6 +230,8 @@ export class SceneService {
 
   readonly webglSupported = signal<boolean>(true);
   readonly isReducedMotion = signal<boolean>(false);
+  readonly materialMode = signal<CoreMaterialMode>('surface');
+  readonly warmStudioTint = signal<boolean>(false);
 
   private canvas: HTMLCanvasElement | null = null;
   private renderer: THREE.WebGLRenderer | null = null;
@@ -204,8 +249,14 @@ export class SceneService {
   private orbitalLines: THREE.Line[] = [];
 
   private coreMaterial: THREE.ShaderMaterial | null = null;
+  private coreWireMaterial: THREE.MeshBasicMaterial | null = null;
+  private corePointsMaterial: THREE.ShaderMaterial | null = null;
   private particleMaterial: THREE.ShaderMaterial | null = null;
   private nucleusMaterial: THREE.ShaderMaterial | null = null;
+
+  private currentSurfaceAlpha = 1;
+  private currentWireOpacity = 0.085;
+  private currentPointsAlpha = 0;
 
   private geometries: THREE.BufferGeometry[] = [];
   private materials: THREE.Material[] = [];
@@ -304,6 +355,31 @@ export class SceneService {
     this.targetWarmAccent = Math.max(0, Math.min(1, value));
   }
 
+  setMaterialMode(mode: CoreMaterialMode): void {
+    this.materialMode.set(mode);
+    if (this.isReducedMotion()) {
+      this.updateSceneTransforms(0);
+      this.renderOnce();
+    }
+  }
+
+  setWarmStudioTint(enabled: boolean): void {
+    this.warmStudioTint.set(enabled);
+    if (this.isReducedMotion()) {
+      this.updateSceneTransforms(0);
+      this.renderOnce();
+    }
+  }
+
+  resetLab(): void {
+    this.materialMode.set('surface');
+    this.warmStudioTint.set(false);
+    if (this.isReducedMotion()) {
+      this.updateSceneTransforms(0);
+      this.renderOnce();
+    }
+  }
+
   private canCreateWebGL(): boolean {
     try {
       const testCanvas = document.createElement('canvas');
@@ -370,6 +446,7 @@ export class SceneService {
         uGather: { value: this.isReducedMotion() ? 1 : 0 },
         uPulse: { value: 0 },
         uWarmAccent: { value: 0 },
+        uSurfaceAlpha: { value: 1 },
         uPointer: { value: new THREE.Vector2(0, 0) },
       },
     });
@@ -378,19 +455,41 @@ export class SceneService {
     const coreMesh = new THREE.Mesh(coreGeo, this.coreMaterial);
     this.coreGroup.add(coreMesh);
 
-    // Subtle architectural wireframe meridian overlay
+    // Subtle architectural wireframe meridian overlay (promoted in Wireframe lab mode)
     const wireGeo = new THREE.IcosahedronGeometry(1.26, 2);
     this.geometries.push(wireGeo);
-    const wireMat = new THREE.MeshBasicMaterial({
+    this.coreWireMaterial = new THREE.MeshBasicMaterial({
       color: 0x5ce1ff,
       wireframe: true,
       transparent: true,
       opacity: 0.085,
       depthWrite: false,
     });
-    this.materials.push(wireMat);
-    const wireMesh = new THREE.Mesh(wireGeo, wireMat);
+    this.materials.push(this.coreWireMaterial);
+    const wireMesh = new THREE.Mesh(wireGeo, this.coreWireMaterial);
     this.coreGroup.add(wireMesh);
+
+    // Vertex point layer reusing the EXACT same coreGeo BufferGeometry (promoted in Points lab mode)
+    const dpr = this.renderer?.getPixelRatio() ?? 1;
+    this.corePointsMaterial = new THREE.ShaderMaterial({
+      vertexShader: CORE_POINTS_VERTEX_SHADER,
+      fragmentShader: CORE_POINTS_FRAGMENT_SHADER,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: { value: 0 },
+        uScroll: { value: 0 },
+        uGather: { value: this.isReducedMotion() ? 1 : 0 },
+        uPixelRatio: { value: dpr },
+        uPointsAlpha: { value: 0 },
+        uWarmAccent: { value: 0 },
+        uPointer: { value: new THREE.Vector2(0, 0) },
+      },
+    });
+    this.materials.push(this.corePointsMaterial);
+    const corePoints = new THREE.Points(coreGeo, this.corePointsMaterial);
+    this.coreGroup.add(corePoints);
 
     // Subtle inner iris/aperture ring + nucleus detail (clean precision geometry)
     const irisGeo = new THREE.RingGeometry(0.42, 0.455, 64);
@@ -724,6 +823,9 @@ export class SceneService {
     if (this.particleMaterial) {
       this.particleMaterial.uniforms['uPixelRatio'].value = dpr;
     }
+    if (this.corePointsMaterial) {
+      this.corePointsMaterial.uniforms['uPixelRatio'].value = dpr;
+    }
 
     if (this.isReducedMotion()) {
       this.renderOnce();
@@ -770,29 +872,42 @@ export class SceneService {
     const s = this.currentScroll;
     const isDesktop = window.innerWidth >= 960;
 
-    // Choreograph horizontal anchor so the 3D core complements asymmetrical HTML layouts
+    // Smoothly blend Material lab presentation reusing the single existing geometry & loop
+    const mode = this.materialMode();
+    const targetSurface = mode === 'surface' ? 1.0 : mode === 'wireframe' ? 0.14 : 0.05;
+    const targetWire = mode === 'wireframe' ? 0.68 : mode === 'points' ? 0.06 : 0.085;
+    const targetPoints = mode === 'points' ? 0.92 : mode === 'wireframe' ? 0.18 : 0.0;
+    const warmFinal = this.warmStudioTint() ? 0.96 : this.currentWarmAccent;
+
+    this.currentSurfaceAlpha += (targetSurface - this.currentSurfaceAlpha) * lerpRate;
+    this.currentWireOpacity += (targetWire - this.currentWireOpacity) * lerpRate;
+    this.currentPointsAlpha += (targetPoints - this.currentPointsAlpha) * lerpRate;
+
+    // Frame core slightly clearer on the right during the compact Material lab band
     let desiredX = isDesktop ? 1.55 : 0.0;
     let desiredY = isDesktop ? 0.08 : 0.95;
     let desiredScale = isDesktop ? 1.0 : 0.68;
 
     if (s < 0.34) {
-      // Hero -> Journey transition
       const k = Math.min(1, Math.max(0, (s - 0.08) / 0.22));
       desiredX = THREE.MathUtils.lerp(isDesktop ? 1.55 : 0, isDesktop ? 0.35 : 0, k);
       desiredY = THREE.MathUtils.lerp(isDesktop ? 0.08 : 0.95, 0.25, k);
       desiredScale = THREE.MathUtils.lerp(isDesktop ? 1.0 : 0.68, isDesktop ? 0.88 : 0.62, k);
-    } else if (s < 0.64) {
-      // Work phase: open out cleanly behind project cluster grid
+    } else if (s < 0.62) {
       const k = Math.min(1, Math.max(0, (s - 0.34) / 0.16));
       desiredX = THREE.MathUtils.lerp(isDesktop ? 0.35 : 0, 0, k);
       desiredY = THREE.MathUtils.lerp(0.25, 0.05, k);
       desiredScale = THREE.MathUtils.lerp(isDesktop ? 0.88 : 0.62, isDesktop ? 0.78 : 0.56, k);
+    } else if (s < 0.8) {
+      const k = Math.min(1, Math.max(0, (s - 0.62) / 0.1));
+      desiredX = THREE.MathUtils.lerp(0, isDesktop ? 1.65 : 0, k);
+      desiredY = THREE.MathUtils.lerp(0.05, 0.02, k);
+      desiredScale = THREE.MathUtils.lerp(isDesktop ? 0.78 : 0.56, isDesktop ? 1.06 : 0.68, k);
     } else {
-      // Skills -> About -> Contact: calm studio presence off-center/wide
-      const k = Math.min(1, Math.max(0, (s - 0.64) / 0.22));
-      desiredX = THREE.MathUtils.lerp(0, isDesktop ? -0.45 : 0, k);
-      desiredY = THREE.MathUtils.lerp(0.05, -0.08, k);
-      desiredScale = THREE.MathUtils.lerp(isDesktop ? 0.78 : 0.56, isDesktop ? 0.84 : 0.58, k);
+      const k = Math.min(1, Math.max(0, (s - 0.8) / 0.14));
+      desiredX = THREE.MathUtils.lerp(isDesktop ? 1.65 : 0, isDesktop ? -0.45 : 0, k);
+      desiredY = THREE.MathUtils.lerp(0.02, -0.08, k);
+      desiredScale = THREE.MathUtils.lerp(isDesktop ? 1.06 : 0.68, isDesktop ? 0.84 : 0.58, k);
     }
 
     this.rootGroup.position.set(
@@ -849,8 +964,23 @@ export class SceneService {
       this.coreMaterial.uniforms['uTime'].value = calmTime;
       this.coreMaterial.uniforms['uScroll'].value = s;
       this.coreMaterial.uniforms['uGather'].value = this.currentGather;
-      this.coreMaterial.uniforms['uWarmAccent'].value = this.currentWarmAccent;
+      this.coreMaterial.uniforms['uWarmAccent'].value = warmFinal;
+      this.coreMaterial.uniforms['uSurfaceAlpha'].value = this.currentSurfaceAlpha;
       this.coreMaterial.uniforms['uPointer'].value.copy(this.currentPointer);
+    }
+
+    if (this.coreWireMaterial) {
+      this.coreWireMaterial.opacity = this.currentWireOpacity;
+      this.coreWireMaterial.color.setHex(this.warmStudioTint() ? 0xf4a261 : 0x5ce1ff);
+    }
+
+    if (this.corePointsMaterial) {
+      this.corePointsMaterial.uniforms['uTime'].value = calmTime;
+      this.corePointsMaterial.uniforms['uScroll'].value = s;
+      this.corePointsMaterial.uniforms['uGather'].value = this.currentGather;
+      this.corePointsMaterial.uniforms['uPointsAlpha'].value = this.currentPointsAlpha;
+      this.corePointsMaterial.uniforms['uWarmAccent'].value = warmFinal;
+      this.corePointsMaterial.uniforms['uPointer'].value.copy(this.currentPointer);
     }
 
     if (this.particleMaterial) {
@@ -861,7 +991,7 @@ export class SceneService {
     }
 
     if (this.nucleusMaterial) {
-      this.nucleusMaterial.uniforms['uWarmAccent'].value = this.currentWarmAccent;
+      this.nucleusMaterial.uniforms['uWarmAccent'].value = warmFinal;
     }
   }
 

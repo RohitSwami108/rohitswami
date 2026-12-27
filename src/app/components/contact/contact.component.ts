@@ -13,11 +13,14 @@ import { PROFILE_DATA } from '../../data/portfolio.data';
             <div>
               <span class="eyebrow eyebrow--amber">Open Connection</span>
               <h2 id="contact-heading" class="contact__title">
-                Let’s talk about web systems & thoughtful engineering.
+                Let’s talk about web systems &amp; thoughtful engineering.
               </h2>
               <p class="contact__copy">
                 Available for conversations around Angular, TypeScript, ASP.NET Core full-stack
                 work, and collaborative product engineering.
+                @if (profile.location) {
+                  <span> Based in {{ profile.location }}.</span>
+                }
               </p>
             </div>
             <span class="section-meta">SYS.05 · CONTACT</span>
@@ -42,15 +45,9 @@ import { PROFILE_DATA } from '../../data/portfolio.data';
                 </button>
               </div>
             } @else {
-              <div class="email-placeholder">
-                <span class="placeholder-tag">Draft Contact Field</span>
-                <p>
-                  No email address was found in the local workspace files, and no address or phone
-                  number has been invented. Add Rohit’s preferred public email in
-                  <code>src/app/data/portfolio.data.ts</code> (<code>PROFILE_DATA.email</code>) to
-                  enable the direct mail link and copy button.
-                </p>
-              </div>
+              <p class="contact__fallback">
+                Direct email contact will be shared here soon.
+              </p>
             }
 
             @if (profile.socialLinks.length) {
@@ -138,37 +135,9 @@ import { PROFILE_DATA } from '../../data/portfolio.data';
       align-items: center;
     }
 
-    .email-placeholder {
-      padding: 1.15rem 1.35rem;
-      border: 1px dashed rgba(244, 162, 97, 0.42);
-      background: rgba(244, 162, 97, 0.05);
-      border-radius: var(--radius-xs);
-      max-width: 68ch;
-    }
-
-    .placeholder-tag {
-      display: inline-block;
-      margin-bottom: 0.45rem;
-      font-family: var(--font-mono);
-      font-size: 0.64rem;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      color: var(--amber);
-    }
-
-    .email-placeholder p {
-      font-size: 0.92rem;
+    .contact__fallback {
+      font-size: 0.95rem;
       color: var(--text-secondary);
-      line-height: 1.6;
-    }
-
-    .email-placeholder code {
-      font-family: var(--font-mono);
-      font-size: 0.82em;
-      color: var(--cyan);
-      background: rgba(92, 225, 255, 0.08);
-      padding: 0.1em 0.35em;
-      border-radius: 3px;
     }
 
     .social-links {

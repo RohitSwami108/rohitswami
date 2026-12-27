@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { DRAFT_REFLECTION, JOURNEY_CHAPTERS } from '../../data/portfolio.data';
+import { JOURNEY_CHAPTERS, LEARNING_REFLECTION, PROJECTS_DATA } from '../../data/portfolio.data';
+import { MotionService } from '../../services/motion.service';
 import { SceneService } from '../../services/scene.service';
 
 @Component({
@@ -11,7 +12,7 @@ import { SceneService } from '../../services/scene.service';
       <div class="container">
         <header class="section-header" data-reveal>
           <div>
-            <span class="eyebrow eyebrow--amber">Chapter Constellation</span>
+            <span class="eyebrow eyebrow--amber">Learn → Build → Improve</span>
             <h2 id="journey-heading" class="section-title">Journey</h2>
             <p class="section-lead">
               A steady path from frontend campaign interfaces into structured Angular upgrades,
@@ -49,14 +50,14 @@ import { SceneService } from '../../services/scene.service';
               (keydown)="onTabKeydown($event, idx)"
             >
               <span class="node__point" aria-hidden="true"></span>
-              <span class="node__code">{{ chapter.code }}</span>
+              <span class="node__code">{{ chapter.code }} · {{ chapter.threadStage }}</span>
               <span class="node__company">{{ chapter.company }}</span>
               <span class="node__years">{{ chapter.startYear }} — {{ chapter.endYear }}</span>
             </button>
           }
         </div>
 
-        <!-- Active chapter editorial detail card + full vertical timeline summary -->
+        <!-- Active chapter editorial detail card + Learning by building thread -->
         <div class="journey__grid">
           <article
             class="chapter-detail tick-frame"
@@ -73,7 +74,7 @@ import { SceneService } from '../../services/scene.service';
               </div>
               <div class="chapter-detail__meta">
                 <span class="chapter-detail__period">{{ activeChapter().period }}</span>
-                <span class="chapter-detail__coord">{{ activeChapter().coordinates }}</span>
+                <span class="chapter-detail__coord">{{ activeChapter().threadNote }}</span>
               </div>
             </div>
 
@@ -82,7 +83,7 @@ import { SceneService } from '../../services/scene.service';
             <p class="chapter-detail__summary">{{ activeChapter().summary }}</p>
 
             <div class="chapter-detail__list-wrap">
-              <h4 class="mini-label">CV-backed work</h4>
+              <h4 class="mini-label">Key work</h4>
               <ul class="chapter-detail__list">
                 @for (item of activeChapter().focusAreas; track item) {
                   <li>{{ item }}</li>
@@ -95,29 +96,56 @@ import { SceneService } from '../../services/scene.service';
                 <span class="chip">{{ tech }}</span>
               }
             </div>
+
+            @if (relatedProjects().length) {
+              <div class="chapter-detail__projects">
+                <span class="mini-label">Connected work</span>
+                <div class="chapter-detail__project-links">
+                  @for (proj of relatedProjects(); track proj.id) {
+                    <button
+                      type="button"
+                      class="project-link-chip"
+                      (click)="openRelatedProject(proj.id)"
+                    >
+                      <span class="project-link-chip__code">{{ proj.code }}</span>
+                      <span>{{ proj.title }}</span>
+                      <span aria-hidden="true">↗</span>
+                    </button>
+                  }
+                </div>
+              </div>
+            }
           </article>
 
-          <!-- Compact editable reflection area (clearly marked as draft) -->
+          <!-- Clean public "Learning by building" reflection panel -->
           <aside class="reflection tick-frame" aria-labelledby="reflection-heading" data-reveal>
-            <div class="reflection__badge">
-              <span class="reflection__dot" aria-hidden="true"></span>
-              <span>{{ reflection.label }}</span>
-            </div>
+            <span class="eyebrow">{{ reflection.eyebrow }}</span>
 
             <h3 id="reflection-heading" class="reflection__title">
               {{ reflection.heading }}
             </h3>
 
-            <p class="reflection__body">{{ reflection.placeholderBody }}</p>
+            <p class="reflection__body">{{ reflection.body }}</p>
 
-            <div class="reflection__prompts">
-              <span class="mini-label">Suggested prompts</span>
-              <ul>
-                @for (prompt of reflection.prompts; track prompt) {
-                  <li>{{ prompt }}</li>
-                }
-              </ul>
-            </div>
+            <ol class="thread-list" aria-label="Learn, build, improve cycle">
+              @for (step of reflection.stages; track step.stage; let last = $last) {
+                <li
+                  class="thread-item"
+                  [class.thread-item--active]="activeChapter().threadStage === step.stage"
+                >
+                  <div class="thread-item__rail" aria-hidden="true">
+                    <span class="thread-item__dot"></span>
+                    @if (!last) {
+                      <span class="thread-item__line"></span>
+                    }
+                  </div>
+                  <div class="thread-item__copy">
+                    <span class="thread-item__label">{{ step.label }}</span>
+                    <span class="thread-item__detail">{{ step.detail }}</span>
+                  </div>
+                </li>
+              }
+            </ol>
           </aside>
         </div>
       </div>
@@ -198,6 +226,7 @@ import { SceneService } from '../../services/scene.service';
       font-family: var(--font-mono);
       font-size: 0.66rem;
       letter-spacing: 0.14em;
+      text-transform: uppercase;
       color: var(--cyan);
     }
 
@@ -220,7 +249,7 @@ import { SceneService } from '../../services/scene.service';
 
     .journey__grid {
       display: grid;
-      grid-template-columns: minmax(0, 1.5fr) minmax(260px, 0.8fr);
+      grid-template-columns: minmax(0, 1.5fr) minmax(270px, 0.82fr);
       gap: 1.75rem;
       align-items: start;
     }
@@ -269,6 +298,7 @@ import { SceneService } from '../../services/scene.service';
       align-items: flex-end;
       gap: 0.3rem;
       font-family: var(--font-mono);
+      text-align: right;
     }
 
     .chapter-detail__period {
@@ -278,7 +308,7 @@ import { SceneService } from '../../services/scene.service';
 
     .chapter-detail__coord {
       font-size: 0.66rem;
-      letter-spacing: 0.1em;
+      letter-spacing: 0.08em;
       color: var(--text-muted);
     }
 
@@ -331,64 +361,146 @@ import { SceneService } from '../../services/scene.service';
       border-top: 1px solid var(--line-subtle);
     }
 
-    /* Draft Reflection Panel */
-    .reflection {
-      padding: clamp(1.35rem, 2.5vw, 1.9rem);
-      background: rgba(14, 19, 34, 0.72);
-      border: 1px dashed rgba(244, 162, 97, 0.38);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
-      border-radius: var(--radius-xs);
+    .chapter-detail__projects {
+      margin-top: 1.35rem;
+      padding-top: 1.15rem;
+      border-top: 1px solid var(--line-subtle);
     }
 
-    .reflection__badge {
+    .chapter-detail__project-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.55rem;
+    }
+
+    .project-link-chip {
       display: inline-flex;
       align-items: center;
       gap: 0.5rem;
-      padding: 0.28rem 0.62rem;
-      background: var(--amber-soft);
-      border: 1px solid rgba(244, 162, 97, 0.32);
+      padding: 0.46rem 0.78rem;
+      background: rgba(92, 225, 255, 0.06);
+      border: 1px solid rgba(92, 225, 255, 0.28);
       border-radius: var(--radius-xs);
+      font-size: 0.82rem;
+      color: var(--text-primary);
+      transition: border-color 0.24s var(--ease-out), background-color 0.24s var(--ease-out);
+    }
+
+    .project-link-chip:hover {
+      border-color: var(--amber-border);
+      background: rgba(244, 162, 97, 0.1);
+    }
+
+    .project-link-chip__code {
       font-family: var(--font-mono);
       font-size: 0.64rem;
       letter-spacing: 0.1em;
-      text-transform: uppercase;
-      color: var(--amber);
-      margin-bottom: 1.1rem;
+      color: var(--cyan);
     }
 
-    .reflection__dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: var(--amber);
+    /* Clean "Learning by building" panel */
+    .reflection {
+      padding: clamp(1.5rem, 2.8vw, 2.1rem);
+      background: rgba(9, 16, 33, 0.74);
+      border: 1px solid var(--line-medium);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-radius: var(--radius-xs);
+    }
+
+    .reflection .eyebrow {
+      margin-bottom: 0.65rem;
     }
 
     .reflection__title {
-      font-size: 1.25rem;
+      font-size: 1.45rem;
       font-weight: 500;
-      margin-bottom: 0.85rem;
+      margin-bottom: 0.9rem;
     }
 
     .reflection__body {
       color: var(--text-secondary);
-      font-size: 0.92rem;
-      line-height: 1.65;
+      font-size: 0.95rem;
+      line-height: 1.68;
     }
 
-    .reflection__prompts {
-      margin-top: 1.35rem;
-      padding-top: 1.1rem;
+    .thread-list {
+      list-style: none;
+      margin: 1.65rem 0 0;
+      padding: 1.35rem 0 0;
       border-top: 1px solid var(--line-subtle);
+      display: grid;
+      gap: 0;
     }
 
-    .reflection__prompts ul {
-      margin: 0;
-      padding-left: 1.1rem;
+    .thread-item {
       display: grid;
-      gap: 0.48rem;
-      font-size: 0.85rem;
-      color: var(--text-muted);
+      grid-template-columns: 18px minmax(0, 1fr);
+      gap: 0.85rem;
+      padding-bottom: 1rem;
+      opacity: 0.72;
+      transition: opacity 0.28s var(--ease-out);
+    }
+
+    .thread-item:last-child {
+      padding-bottom: 0;
+    }
+
+    .thread-item--active {
+      opacity: 1;
+    }
+
+    .thread-item__rail {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .thread-item__dot {
+      width: 9px;
+      height: 9px;
+      margin-top: 0.28rem;
+      border-radius: 50%;
+      border: 1.5px solid var(--cyan);
+      background: var(--bg-deep);
+      flex-shrink: 0;
+    }
+
+    .thread-item--active .thread-item__dot {
+      border-color: var(--amber);
+      background: var(--amber);
+      box-shadow: 0 0 12px rgba(244, 162, 97, 0.65);
+    }
+
+    .thread-item__line {
+      flex: 1;
+      width: 1px;
+      min-height: 1.5rem;
+      margin-top: 0.35rem;
+      background: linear-gradient(180deg, rgba(92, 225, 255, 0.45), rgba(120, 180, 255, 0.16));
+    }
+
+    .thread-item__copy {
+      display: grid;
+      gap: 0.18rem;
+    }
+
+    .thread-item__label {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--cyan);
+    }
+
+    .thread-item--active .thread-item__label {
+      color: var(--amber);
+    }
+
+    .thread-item__detail {
+      font-size: 0.86rem;
+      color: var(--text-secondary);
+      line-height: 1.5;
     }
 
     @media (max-width: 960px) {
@@ -398,6 +510,7 @@ import { SceneService } from '../../services/scene.service';
 
       .chapter-detail__meta {
         align-items: flex-start;
+        text-align: left;
       }
     }
 
@@ -424,12 +537,18 @@ import { SceneService } from '../../services/scene.service';
 })
 export class JourneyComponent {
   private readonly scene = inject(SceneService);
+  private readonly motion = inject(MotionService);
 
   protected readonly chapters = JOURNEY_CHAPTERS;
-  protected readonly reflection = DRAFT_REFLECTION;
+  protected readonly reflection = LEARNING_REFLECTION;
   protected readonly activeIndex = signal(JOURNEY_CHAPTERS.length - 1);
 
   protected readonly activeChapter = computed(() => this.chapters[this.activeIndex()]);
+  protected readonly relatedProjects = computed(() => {
+    const ids = new Set(this.activeChapter().relatedProjectIds);
+    return PROJECTS_DATA.filter((p) => ids.has(p.id));
+  });
+
   protected readonly progressPercent = computed(() => {
     if (this.chapters.length <= 1) return 100;
     return (this.activeIndex() / (this.chapters.length - 1)) * 100;
@@ -438,6 +557,10 @@ export class JourneyComponent {
   protected selectChapter(index: number): void {
     this.activeIndex.set(index);
     this.scene.setActiveChapter(index);
+  }
+
+  protected openRelatedProject(projectId: string): void {
+    this.motion.openProjectById(projectId);
   }
 
   protected onTabKeydown(event: KeyboardEvent, index: number): void {

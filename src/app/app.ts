@@ -12,6 +12,7 @@ import { CanvasBackdropComponent } from './components/canvas-backdrop/canvas-bac
 import { ContactComponent } from './components/contact/contact.component';
 import { HeroComponent } from './components/hero/hero.component';
 import { JourneyComponent } from './components/journey/journey.component';
+import { MaterialLabComponent } from './components/material-lab/material-lab.component';
 import { NavbarComponent } from './components/navbar/navbar.component';
 import { SkillsComponent } from './components/skills/skills.component';
 import { WorkComponent } from './components/work/work.component';
@@ -27,6 +28,7 @@ import { MotionService } from './services/motion.service';
     JourneyComponent,
     WorkComponent,
     SkillsComponent,
+    MaterialLabComponent,
     AboutComponent,
     ContactComponent,
   ],

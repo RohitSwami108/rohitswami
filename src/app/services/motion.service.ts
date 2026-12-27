@@ -1,15 +1,19 @@
 import { Injectable, inject, signal } from '@angular/core';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { NavSectionId } from '../models/portfolio.models';
+import { NavSectionId, SkillGroupId } from '../models/portfolio.models';
 import { SceneService } from './scene.service';
 
 gsap.registerPlugin(ScrollTrigger);
+
+export type SkillDomainFilter = 'all' | Exclude<SkillGroupId, 'exploring'>;
 
 @Injectable({ providedIn: 'root' })
 export class MotionService {
   private readonly scene = inject(SceneService);
   readonly activeSection = signal<NavSectionId>('hero');
+  readonly selectedSkillDomain = signal<SkillDomainFilter>('all');
+  readonly requestedProjectId = signal<string | null>(null);
 
   private ctx: gsap.Context | null = null;
   private mm: gsap.MatchMedia | null = null;
@@ -30,7 +34,7 @@ export class MotionService {
       });
 
       // Track active navigation section cleanly with ScrollTrigger
-      const sectionIds: NavSectionId[] = ['hero', 'journey', 'work', 'skills', 'about', 'contact'];
+      const sectionIds: NavSectionId[] = ['hero', 'journey', 'work', 'skills', 'lab', 'about', 'contact'];
       sectionIds.forEach((id) => {
         const el = root.querySelector(`#${id}`);
         if (!el) return;
@@ -142,8 +146,19 @@ export class MotionService {
   private onSectionActive(id: NavSectionId): void {
     this.activeSection.set(id);
     // Warm amber accent peaks subtly on milestone-rich Journey and Contact sections
-    const warmTarget = id === 'journey' ? 0.95 : id === 'work' ? 0.35 : id === 'contact' ? 0.55 : 0.12;
+    const warmTarget =
+      id === 'journey' ? 0.95 : id === 'lab' ? 0.52 : id === 'work' ? 0.35 : id === 'contact' ? 0.55 : 0.12;
     this.scene.setWarmAccent(warmTarget);
+  }
+
+  jumpToSkillDomain(domain: Exclude<SkillGroupId, 'exploring'>): void {
+    this.selectedSkillDomain.set(domain);
+    this.scrollToSection('skills');
+  }
+
+  openProjectById(projectId: string): void {
+    this.requestedProjectId.set(projectId);
+    this.scrollToSection('work');
   }
 
   scrollToSection(id: string): void {

@@ -4,10 +4,13 @@ import {
   ElementRef,
   HostListener,
   ViewChild,
+  effect,
+  inject,
   signal,
 } from '@angular/core';
 import { PROJECTS_DATA } from '../../data/portfolio.data';
-import { ProjectItem } from '../../models/portfolio.models';
+import { ProjectItem, SkillGroupId } from '../../models/portfolio.models';
+import { MotionService } from '../../services/motion.service';
 import { ProjectVisualComponent } from '../project-visual/project-visual.component';
 
 @Component({
@@ -24,10 +27,10 @@ import { ProjectVisualComponent } from '../project-visual/project-visual.compone
             <h2 id="work-heading" class="section-title">Selected work</h2>
             <p class="section-lead">
               Commercial platforms across travel, service support, and multi-channel marketing.
-              Visual previews are abstract procedural metaphors; details reflect CV-backed work.
+              Select any project to review its context, contribution, systems, and engineering focus.
             </p>
           </div>
-          <span class="section-meta">{{ projects.length }} SYSTEMS · DATA-DRIVEN</span>
+          <span class="section-meta">{{ projects.length }} SYSTEMS · CONNECTED TO SKILLS</span>
         </header>
 
         <div class="work-grid">
@@ -41,11 +44,14 @@ import { ProjectVisualComponent } from '../project-visual/project-visual.compone
                 type="button"
                 class="project-card__trigger"
                 (click)="openProject(project, $event)"
-                [attr.aria-label]="'Open case study details for ' + project.title"
+                [attr.aria-label]="'Open case study for ' + project.title"
               >
                 <div class="project-card__visual">
                   <app-project-visual [pattern]="project.pattern" />
                   <span class="project-card__code">{{ project.code }}</span>
+                  @if (project.threadStage) {
+                    <span class="project-card__stage">{{ project.threadStage }}</span>
+                  }
                 </div>
 
                 <div class="project-card__body">
@@ -69,7 +75,7 @@ import { ProjectVisualComponent } from '../project-visual/project-visual.compone
                   </div>
 
                   <div class="project-card__cta">
-                    <span>Inspect project details</span>
+                    <span>Read case study</span>
                     <span class="arrow" aria-hidden="true">↗</span>
                   </div>
                 </div>
@@ -79,7 +85,7 @@ import { ProjectVisualComponent } from '../project-visual/project-visual.compone
         </div>
       </div>
 
-      <!-- Accessible Project Detail Modal / Case Study Drawer -->
+      <!-- Accessible Project Case Study Drawer -->
       @if (selectedProject(); as proj) {
         <div
           class="modal-backdrop"
@@ -107,7 +113,7 @@ import { ProjectVisualComponent } from '../project-visual/project-visual.compone
                 type="button"
                 class="modal__close"
                 (click)="closeProject()"
-                aria-label="Close project details"
+                aria-label="Close project case study"
               >
                 <span aria-hidden="true">✕</span>
               </button>
@@ -132,22 +138,15 @@ import { ProjectVisualComponent } from '../project-visual/project-visual.compone
               </div>
             </div>
 
-            @if (proj.caseStudy) {
+            @if (proj.caseStudy?.context) {
               <div class="modal__section">
-                <h4 class="mini-label">Overview</h4>
-                <p class="modal__copy">{{ proj.caseStudy.overview }}</p>
+                <h4 class="mini-label">Context</h4>
+                <p class="modal__copy">{{ proj.caseStudy?.context }}</p>
               </div>
-
-              @if (proj.caseStudy.architectureNote) {
-                <div class="modal__section">
-                  <h4 class="mini-label">Technical Stack Context</h4>
-                  <p class="modal__copy">{{ proj.caseStudy.architectureNote }}</p>
-                </div>
-              }
             }
 
             <div class="modal__section">
-              <h4 class="mini-label">CV-backed contributions</h4>
+              <h4 class="mini-label">My contribution</h4>
               <ul class="modal__list">
                 @for (item of proj.contributions; track item) {
                   <li>{{ item }}</li>
@@ -156,13 +155,41 @@ import { ProjectVisualComponent } from '../project-visual/project-visual.compone
             </div>
 
             <div class="modal__section">
-              <h4 class="mini-label">Technologies</h4>
+              <h4 class="mini-label">Systems and technologies</h4>
+              @if (proj.caseStudy?.architectureNote) {
+                <p class="modal__copy modal__copy--sub">{{ proj.caseStudy?.architectureNote }}</p>
+              }
               <div class="modal__chips">
                 @for (tech of proj.technologies; track tech) {
                   <span class="chip">{{ tech }}</span>
                 }
               </div>
             </div>
+
+            @if (proj.caseStudy?.engineeringFocus) {
+              <div class="modal__section">
+                <h4 class="mini-label">Learning &amp; engineering focus</h4>
+                <p class="modal__focus">{{ proj.caseStudy?.engineeringFocus }}</p>
+              </div>
+            }
+
+            @if (proj.skillDomains?.length) {
+              <div class="modal__section">
+                <h4 class="mini-label">Connected skill domains</h4>
+                <div class="domain-links">
+                  @for (domain of proj.skillDomains; track domain) {
+                    <button
+                      type="button"
+                      class="domain-chip"
+                      (click)="inspectSkillDomain(domain)"
+                    >
+                      <span>{{ formatDomain(domain) }}</span>
+                      <span aria-hidden="true">→</span>
+                    </button>
+                  }
+                </div>
+              </div>
+            }
 
             @if (proj.links?.length) {
               <div class="modal__section">
@@ -181,10 +208,6 @@ import { ProjectVisualComponent } from '../project-visual/project-visual.compone
                   }
                 </div>
               </div>
-            }
-
-            @if (proj.caseStudy?.placeholderNote) {
-              <p class="modal__note">{{ proj.caseStudy?.placeholderNote }}</p>
             }
 
             <div class="modal__footer">
@@ -239,18 +262,29 @@ import { ProjectVisualComponent } from '../project-visual/project-visual.compone
       width: 100%;
     }
 
-    .project-card__code {
+    .project-card__code,
+    .project-card__stage {
       position: absolute;
       top: 0.75rem;
-      left: 0.85rem;
       padding: 0.22rem 0.52rem;
       font-family: var(--font-mono);
       font-size: 0.64rem;
       letter-spacing: 0.14em;
-      color: var(--cyan);
-      background: rgba(5, 10, 21, 0.78);
+      text-transform: uppercase;
+      background: rgba(5, 10, 21, 0.8);
       border: 1px solid var(--line-medium);
       border-radius: var(--radius-xs);
+    }
+
+    .project-card__code {
+      left: 0.85rem;
+      color: var(--cyan);
+    }
+
+    .project-card__stage {
+      right: 0.85rem;
+      color: var(--amber);
+      border-color: rgba(244, 162, 97, 0.34);
     }
 
     .project-card__body {
@@ -329,12 +363,12 @@ import { ProjectVisualComponent } from '../project-visual/project-visual.compone
       transform: translate(3px, -3px);
     }
 
-    /* Project Detail Modal */
+    /* Project Case Study Drawer */
     .modal-backdrop {
       position: fixed;
       inset: 0;
       z-index: var(--z-modal);
-      background: rgba(2, 6, 16, 0.82);
+      background: rgba(2, 6, 16, 0.84);
       backdrop-filter: blur(8px);
       -webkit-backdrop-filter: blur(8px);
       display: flex;
@@ -353,7 +387,7 @@ import { ProjectVisualComponent } from '../project-visual/project-visual.compone
       border-radius: var(--radius-xs);
       display: flex;
       flex-direction: column;
-      gap: 1.5rem;
+      gap: 1.45rem;
       box-shadow: -20px 0 60px rgba(0, 0, 0, 0.6);
     }
 
@@ -429,13 +463,19 @@ import { ProjectVisualComponent } from '../project-visual/project-visual.compone
 
     .modal__section {
       display: grid;
-      gap: 0.45rem;
+      gap: 0.5rem;
     }
 
     .modal__copy {
       font-size: 0.95rem;
       line-height: 1.68;
       color: var(--text-secondary);
+    }
+
+    .modal__copy--sub {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      margin-bottom: 0.25rem;
     }
 
     .modal__list {
@@ -457,19 +497,47 @@ import { ProjectVisualComponent } from '../project-visual/project-visual.compone
       gap: 0.42rem;
     }
 
+    .modal__focus {
+      padding: 0.9rem 1.05rem;
+      border-left: 2px solid var(--amber);
+      background: rgba(244, 162, 97, 0.06);
+      font-size: 0.92rem;
+      color: var(--text-secondary);
+      line-height: 1.6;
+    }
+
+    .domain-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .domain-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.4rem 0.78rem;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      background: rgba(92, 225, 255, 0.06);
+      border: 1px solid rgba(92, 225, 255, 0.28);
+      border-radius: var(--radius-xs);
+      transition: border-color 0.24s var(--ease-out), background-color 0.24s var(--ease-out);
+    }
+
+    .domain-chip:hover {
+      border-color: var(--amber-border);
+      background: rgba(244, 162, 97, 0.1);
+      color: var(--amber);
+    }
+
     .modal__links {
       display: flex;
       flex-wrap: wrap;
       gap: 0.75rem;
-    }
-
-    .modal__note {
-      padding: 0.85rem 1rem;
-      border-left: 2px solid var(--amber);
-      background: rgba(244, 162, 97, 0.06);
-      font-size: 0.84rem;
-      color: var(--text-muted);
-      line-height: 1.55;
     }
 
     .modal__footer {
@@ -498,16 +566,42 @@ import { ProjectVisualComponent } from '../project-visual/project-visual.compone
 })
 export class WorkComponent {
   @ViewChild('modalPanel') private modalPanel?: ElementRef<HTMLDivElement>;
+  private readonly motion = inject(MotionService);
 
   protected readonly projects = PROJECTS_DATA;
   protected readonly selectedProject = signal<ProjectItem | null>(null);
   private lastTriggerEl: HTMLElement | null = null;
+
+  constructor() {
+    // Allow Journey chapter chips to open the corresponding project case study
+    effect(() => {
+      const requestedId = this.motion.requestedProjectId();
+      if (!requestedId) return;
+      const match = this.projects.find((p) => p.id === requestedId);
+      if (match) {
+        this.selectedProject.set(match);
+        document.body.style.overflow = 'hidden';
+        queueMicrotask(() => this.modalPanel?.nativeElement.focus());
+      }
+      this.motion.requestedProjectId.set(null);
+    });
+  }
 
   @HostListener('window:keydown.escape')
   onEscape(): void {
     if (this.selectedProject()) {
       this.closeProject();
     }
+  }
+
+  protected formatDomain(domain: Exclude<SkillGroupId, 'exploring'>): string {
+    return domain.charAt(0).toUpperCase() + domain.slice(1);
+  }
+
+  protected inspectSkillDomain(domain: Exclude<SkillGroupId, 'exploring'>): void {
+    this.selectedProject.set(null);
+    document.body.style.overflow = '';
+    this.motion.jumpToSkillDomain(domain);
   }
 
   protected openProject(project: ProjectItem, event: Event): void {
