@@ -1,0 +1,63 @@
+:root {
+  /* Deep ink navy & blue-black studio surfaces */
+  --bg-void: #040812;
+  --bg-deep: #070d1c;
+  --bg-surface: #0b1326;
+  --bg-elevated: #0f1a33;
+  --bg-panel: rgba(9, 16, 33, 0.72);
+  --bg-panel-solid: rgba(11, 19, 38, 0.94);
+
+  /* Light spectrum: cool cyan & electric blue primary */
+  --cyan: #5ce1ff;
+  --cyan-soft: rgba(92, 225, 255, 0.65);
+  --cyan-glow: rgba(92, 225, 255, 0.16);
+  --blue: #3b82f6;
+  --blue-soft: #78b4ff;
+  --blue-muted: rgba(120, 180, 255, 0.14);
+
+  /* Restrained warm accent for milestones & active states */
+  --amber: #f4a261;
+  --coral: #e77b5e;
+  --amber-soft: rgba(244, 162, 97, 0.18);
+  --amber-border: rgba(244, 162, 97, 0.48);
+
+  /* Typography colors */
+  --text-primary: #edf2f9;
+  --text-secondary: #a2b2cc;
+  --text-muted: #6c80a3;
+  --text-faint: #465775;
+
+  /* Fine architectural hairlines */
+  --line-subtle: rgba(120, 180, 255, 0.11);
+  --line-medium: rgba(120, 180, 255, 0.22);
+  --line-strong: rgba(92, 225, 255, 0.42);
+
+  /* Type stacks */
+  --font-display: 'Space Grotesk', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-body: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', 'Consolas', monospace;
+
+  /* Spacing & Layout */
+  --container-max: 1240px;
+  --gutter: clamp(1.25rem, 4vw, 3rem);
+  --nav-height: 4.5rem;
+  --section-pad: clamp(5rem, 11vw, 9.5rem);
+
+  /* Radii */
+  --radius-xs: 2px;
+  --radius-sm: 6px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+
+  /* Z-layers */
+  --z-canvas: 0;
+  --z-grid: 1;
+  --z-content: 10;
+  --z-nav: 50;
+  --z-modal: 90;
+  --z-skip: 100;
+
+  /* Easing */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);
+}

@@ -1,0 +1,436 @@
+import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
+import { SKILL_GROUPS, SKILL_MAP_EDGES, SKILL_MAP_NODES } from '../../data/portfolio.data';
+import { SkillGroupId, SkillMapNode } from '../../models/portfolio.models';
+
+type MapFilter = 'all' | Exclude<SkillGroupId, 'exploring'>;
+
+@Component({
+  selector: 'app-skills',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <section id="skills" class="section skills" aria-labelledby="skills-heading">
+      <div class="container">
+        <header class="section-header" data-reveal>
+          <div>
+            <span class="eyebrow">Connected Architecture</span>
+            <h2 id="skills-heading" class="section-title">Skills & learning</h2>
+            <p class="section-lead">
+              A connected map of technologies applied in production across frontend, API, and
+              data layers—paired with a separate list of topics actively being explored next.
+            </p>
+          </div>
+          <span class="section-meta">4 CORE DOMAINS · 1 LEARNING TRACK</span>
+        </header>
+
+        <!-- Keyboard-accessible group selector -->
+        <div
+          class="map-controls"
+          role="group"
+          aria-label="Highlight skill domain on the map"
+          data-reveal
+        >
+          @for (ctrl of filterControls; track ctrl.id) {
+            <button
+              type="button"
+              class="map-btn"
+              [class.map-btn--active]="activeFilter() === ctrl.id"
+              [attr.aria-pressed]="activeFilter() === ctrl.id"
+              (click)="setFilter(ctrl.id)"
+            >
+              {{ ctrl.label }}
+            </button>
+          }
+        </div>
+
+        <!-- Connected Skill Map (SVG) -->
+        <div class="skill-map tick-frame" data-reveal>
+          <svg
+            viewBox="0 0 900 420"
+            class="skill-map__svg"
+            role="img"
+            aria-label="Connected diagram linking Angular frontend skills through REST APIs to ASP.NET Core, EF Core, and SQL Server"
+          >
+            <!-- Faint domain column guides -->
+            <text x="80" y="34" class="domain-label">FRONTEND</text>
+            <text x="338" y="34" class="domain-label">BRIDGE</text>
+            <text x="556" y="34" class="domain-label">BACKEND</text>
+            <text x="742" y="34" class="domain-label">DATA</text>
+
+            <line x1="315" y1="46" x2="315" y2="394" class="guide-line" />
+            <line x1="490" y1="46" x2="490" y2="394" class="guide-line" />
+            <line x1="670" y1="46" x2="670" y2="394" class="guide-line" />
+
+            <!-- Connection edges -->
+            @for (edge of resolvedEdges(); track edge.key) {
+              <line
+                [attr.x1]="edge.x1"
+                [attr.y1]="edge.y1"
+                [attr.x2]="edge.x2"
+                [attr.y2]="edge.y2"
+                class="map-edge"
+                [class.map-edge--active]="edge.highlighted"
+                [class.map-edge--dim]="!edge.highlighted && activeFilter() !== 'all'"
+              />
+            }
+
+            <!-- Interactive labeled nodes -->
+            @for (node of nodes; track node.id) {
+              <g
+                class="map-node"
+                [class.map-node--active]="isNodeActive(node)"
+                [class.map-node--dim]="!isNodeActive(node) && activeFilter() !== 'all'"
+                tabindex="0"
+                role="button"
+                [attr.aria-label]="node.label + ' — ' + node.group + ' domain'"
+                (click)="setFilter(node.group)"
+                (keydown.enter)="setFilter(node.group)"
+                (keydown.space)="$event.preventDefault(); setFilter(node.group)"
+              >
+                <circle
+                  [attr.cx]="node.x"
+                  [attr.cy]="node.y"
+                  [attr.r]="node.primary ? 13 : 8"
+                  class="node-halo"
+                />
+                <circle
+                  [attr.cx]="node.x"
+                  [attr.cy]="node.y"
+                  [attr.r]="node.primary ? 6 : 4.2"
+                  class="node-core"
+                  [class.node-core--amber]="node.primary && isNodeActive(node)"
+                />
+                <text
+                  [attr.x]="node.x"
+                  [attr.y]="node.y + (node.primary ? 27 : 21)"
+                  text-anchor="middle"
+                  class="node-label"
+                  [class.node-label--primary]="node.primary"
+                >
+                  {{ node.label }}
+                </text>
+              </g>
+            }
+          </svg>
+        </div>
+
+        <!-- Clear structured text cards for full readability & screen readers -->
+        <div class="groups-grid">
+          @for (group of coreGroups; track group.id) {
+            <article
+              class="skill-card"
+              [class.skill-card--active]="activeFilter() === group.id"
+              data-reveal
+            >
+              <div class="skill-card__head">
+                <span class="skill-card__code">{{ group.code }}</span>
+                <h3 class="skill-card__title">{{ group.title }}</h3>
+              </div>
+              <p class="skill-card__subtitle">{{ group.subtitle }}</p>
+              <ul class="skill-card__list">
+                @for (skill of group.skills; track skill) {
+                  <li class="chip">{{ skill }}</li>
+                }
+              </ul>
+            </article>
+          }
+        </div>
+
+        <!-- Separate Exploring Next section (clearly learning goals) -->
+        @if (exploringGroup(); as next) {
+          <article class="exploring tick-frame" aria-labelledby="exploring-heading" data-reveal>
+            <div class="exploring__head">
+              <div>
+                <span class="eyebrow eyebrow--amber">{{ next.code }} · Learning Trajectory</span>
+                <h3 id="exploring-heading" class="exploring__title">{{ next.title }}</h3>
+                <p class="exploring__subtitle">{{ next.subtitle }}</p>
+              </div>
+              <span class="chip chip--amber">In Progress</span>
+            </div>
+            <ul class="exploring__list">
+              @for (item of next.skills; track item) {
+                <li class="chip chip--amber">{{ item }}</li>
+              }
+            </ul>
+          </article>
+        }
+      </div>
+    </section>
+  `,
+  styles: `
+    .map-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+      margin-bottom: 1.35rem;
+    }
+
+    .map-btn {
+      padding: 0.5rem 1rem;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      border: 1px solid var(--line-subtle);
+      background: rgba(9, 16, 33, 0.58);
+      border-radius: var(--radius-xs);
+      transition: color 0.22s var(--ease-out), border-color 0.22s var(--ease-out), background 0.22s var(--ease-out);
+    }
+
+    .map-btn:hover {
+      color: var(--text-primary);
+      border-color: var(--line-strong);
+    }
+
+    .map-btn--active {
+      color: #030a16;
+      background: var(--cyan);
+      border-color: var(--cyan);
+      font-weight: 600;
+    }
+
+    .skill-map {
+      background: rgba(7, 13, 28, 0.76);
+      border: 1px solid var(--line-medium);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-radius: var(--radius-xs);
+      padding: clamp(0.75rem, 2vw, 1.5rem);
+      margin-bottom: 2rem;
+      overflow-x: auto;
+    }
+
+    .skill-map__svg {
+      width: 100%;
+      min-width: 640px;
+      height: auto;
+    }
+
+    .domain-label {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      fill: rgba(108, 128, 163, 0.65);
+    }
+
+    .guide-line {
+      stroke: rgba(120, 180, 255, 0.09);
+      stroke-dasharray: 4 6;
+    }
+
+    .map-edge {
+      stroke: rgba(92, 225, 255, 0.24);
+      stroke-width: 1.25;
+      transition: stroke 0.3s var(--ease-out), stroke-opacity 0.3s var(--ease-out);
+    }
+
+    .map-edge--active {
+      stroke: rgba(92, 225, 255, 0.72);
+      stroke-width: 1.6;
+    }
+
+    .map-edge--dim {
+      stroke-opacity: 0.07;
+    }
+
+    .map-node {
+      cursor: pointer;
+      outline: none;
+      transition: opacity 0.3s var(--ease-out);
+    }
+
+    .map-node:focus-visible .node-halo {
+      stroke: var(--cyan);
+      stroke-width: 2;
+    }
+
+    .map-node--dim {
+      opacity: 0.26;
+    }
+
+    .node-halo {
+      fill: rgba(92, 225, 255, 0.08);
+      stroke: rgba(92, 225, 255, 0.24);
+      stroke-width: 1;
+      transition: fill 0.25s var(--ease-out), stroke 0.25s var(--ease-out);
+    }
+
+    .node-core {
+      fill: var(--cyan);
+      transition: fill 0.25s var(--ease-out);
+    }
+
+    .node-core--amber {
+      fill: var(--amber);
+    }
+
+    .node-label {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      fill: var(--text-secondary);
+      pointer-events: none;
+    }
+
+    .node-label--primary {
+      font-size: 11.5px;
+      font-weight: 500;
+      fill: var(--text-primary);
+    }
+
+    .groups-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 1.25rem;
+    }
+
+    .skill-card {
+      padding: 1.45rem;
+      background: var(--bg-panel);
+      border: 1px solid var(--line-subtle);
+      border-radius: var(--radius-xs);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      transition: border-color 0.28s var(--ease-out);
+    }
+
+    .skill-card--active {
+      border-color: var(--cyan);
+    }
+
+    .skill-card__head {
+      display: flex;
+      flex-direction: column;
+      gap: 0.32rem;
+      margin-bottom: 0.55rem;
+    }
+
+    .skill-card__code {
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      letter-spacing: 0.14em;
+      color: var(--cyan);
+    }
+
+    .skill-card__title {
+      font-size: 1.22rem;
+      font-weight: 500;
+    }
+
+    .skill-card__subtitle {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      line-height: 1.5;
+      margin-bottom: 1.15rem;
+    }
+
+    .skill-card__list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+    }
+
+    .exploring {
+      margin-top: 2rem;
+      padding: clamp(1.4rem, 2.8vw, 2rem);
+      background: rgba(15, 19, 34, 0.72);
+      border: 1px solid rgba(244, 162, 97, 0.32);
+      border-radius: var(--radius-xs);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+
+    .exploring__head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 1rem;
+      flex-wrap: wrap;
+      margin-bottom: 1.25rem;
+    }
+
+    .exploring__head .eyebrow {
+      margin-bottom: 0.45rem;
+    }
+
+    .exploring__title {
+      font-size: 1.38rem;
+      font-weight: 500;
+    }
+
+    .exploring__subtitle {
+      margin-top: 0.25rem;
+      font-size: 0.9rem;
+      color: var(--text-secondary);
+    }
+
+    .exploring__list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    @media (max-width: 1024px) {
+      .groups-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 600px) {
+      .groups-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  `,
+})
+export class SkillsComponent {
+  protected readonly nodes = SKILL_MAP_NODES;
+  protected readonly coreGroups = SKILL_GROUPS.filter((g) => !g.isLearningGoal);
+  protected readonly exploringGroup = computed(() =>
+    SKILL_GROUPS.find((g) => g.isLearningGoal)
+  );
+
+  protected readonly filterControls: { id: MapFilter; label: string }[] = [
+    { id: 'all', label: 'All systems' },
+    { id: 'frontend', label: 'Frontend' },
+    { id: 'engineering', label: 'Engineering' },
+    { id: 'backend', label: 'Backend' },
+    { id: 'data', label: 'Data' },
+  ];
+
+  protected readonly activeFilter = signal<MapFilter>('all');
+
+  private readonly nodeById = new Map(SKILL_MAP_NODES.map((n) => [n.id, n]));
+
+  protected readonly resolvedEdges = computed(() => {
+    const filter = this.activeFilter();
+    return SKILL_MAP_EDGES.map((edge) => {
+      const a = this.nodeById.get(edge.from)!;
+      const b = this.nodeById.get(edge.to)!;
+      const highlighted = filter === 'all' || a.group === filter || b.group === filter;
+      return {
+        key: `${edge.from}-${edge.to}`,
+        x1: a.x,
+        y1: a.y,
+        x2: b.x,
+        y2: b.y,
+        highlighted,
+      };
+    });
+  });
+
+  protected isNodeActive(node: SkillMapNode): boolean {
+    const f = this.activeFilter();
+    return f === 'all' || node.group === f;
+  }
+
+  protected setFilter(filter: MapFilter): void {
+    this.activeFilter.set(filter === this.activeFilter() && filter !== 'all' ? 'all' : filter);
+  }
+}
