@@ -1,17 +1,26 @@
 import {
+  AfterViewInit,
   ChangeDetectionStrategy,
   Component,
   ElementRef,
   HostListener,
+  OnDestroy,
+  QueryList,
   ViewChild,
+  ViewChildren,
   effect,
   inject,
   signal,
 } from '@angular/core';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { PROJECTS_DATA } from '../../data/portfolio.data';
 import { ProjectItem, SkillGroupId } from '../../models/portfolio.models';
 import { MotionService } from '../../services/motion.service';
+import { SceneService } from '../../services/scene.service';
 import { ProjectVisualComponent } from '../project-visual/project-visual.component';
+
+gsap.registerPlugin(ScrollTrigger);
 
 @Component({
   selector: 'app-work',
@@ -23,63 +32,87 @@ import { ProjectVisualComponent } from '../project-visual/project-visual.compone
       <div class="container">
         <header class="section-header" data-reveal>
           <div>
-            <span class="eyebrow">Organized Project Clusters</span>
-            <h2 id="work-heading" class="section-title">Selected work</h2>
+            <span class="eyebrow">Project Artifacts</span>
+            <h2 id="work-heading" class="section-title">Selected systems</h2>
             <p class="section-lead">
-              Commercial platforms across travel, service support, and multi-channel marketing.
-              Select any project to review its context, contribution, systems, and engineering focus.
+              Enterprise travel platforms, sales and service support tools, and multi-channel
+              campaign software—represented through procedural 3D metaphors alongside verified
+              engineering details.
             </p>
           </div>
-          <span class="section-meta">{{ projects.length }} SYSTEMS · CONNECTED TO SKILLS</span>
+          <span class="section-meta">0{{ projects.length }} PLATFORMS · INTERACTIVE</span>
         </header>
 
-        <div class="work-grid">
+        <div class="artifact-list">
           @for (project of projects; track project.id; let idx = $index) {
             <article
-              class="project-card tick-frame"
-              [class.project-card--offset]="idx % 2 === 1"
-              data-reveal
+              class="artifact-row"
+              [class.artifact-row--reversed]="idx % 2 === 1"
+              [class.artifact-row--active]="hoveredId() === project.id"
+              (mouseenter)="setHover(project.id, true)"
+              (mouseleave)="setHover(project.id, false)"
             >
-              <button
-                type="button"
-                class="project-card__trigger"
-                (click)="openProject(project, $event)"
-                [attr.aria-label]="'Open case study for ' + project.title"
-              >
-                <div class="project-card__visual">
-                  <app-project-visual [pattern]="project.pattern" />
-                  <span class="project-card__code">{{ project.code }}</span>
-                  @if (project.threadStage) {
-                    <span class="project-card__stage">{{ project.threadStage }}</span>
+              <!-- Copy column -->
+              <div class="artifact-copy" [attr.data-artifact-copy]="project.id">
+                <div class="artifact-index">
+                  <span class="artifact-num">{{ formatIndex(idx) }}</span>
+                  <span class="artifact-index__line" aria-hidden="true"></span>
+                  <span class="artifact-meta">
+                    {{ project.company }} · {{ project.date }}
+                  </span>
+                </div>
+
+                <h3 class="artifact-title">{{ project.title }}</h3>
+                <p class="artifact-subtitle">{{ project.subtitle }}</p>
+                <p class="artifact-desc">{{ project.shortDescription }}</p>
+
+                <div class="artifact-chips" aria-label="Core technologies">
+                  @for (tech of project.technologies.slice(0, 3); track tech) {
+                    <span class="chip">{{ tech }}</span>
+                  }
+                  @if (project.technologies.length > 3) {
+                    <span class="artifact-more">
+                      +{{ project.technologies.length - 3 }} in case study
+                    </span>
                   }
                 </div>
 
-                <div class="project-card__body">
-                  <div class="project-card__meta">
-                    <span>{{ project.company }}</span>
-                    <span class="meta-dot" aria-hidden="true">·</span>
-                    <span>{{ project.date }}</span>
-                  </div>
-
-                  <h3 class="project-card__title">{{ project.title }}</h3>
-                  <p class="project-card__subtitle">{{ project.subtitle }}</p>
-                  <p class="project-card__desc">{{ project.shortDescription }}</p>
-
-                  <div class="project-card__chips">
-                    @for (tech of project.technologies.slice(0, 5); track tech) {
-                      <span class="chip">{{ tech }}</span>
-                    }
-                    @if (project.technologies.length > 5) {
-                      <span class="chip chip--more">+{{ project.technologies.length - 5 }}</span>
-                    }
-                  </div>
-
-                  <div class="project-card__cta">
+                <div class="artifact-actions">
+                  <button
+                    type="button"
+                    class="artifact-cta"
+                    (click)="openProject(project, $event)"
+                    (focus)="setHover(project.id, true)"
+                    (blur)="setHover(project.id, false)"
+                    [attr.aria-label]="'Read case study for ' + project.title"
+                  >
                     <span>Read case study</span>
-                    <span class="arrow" aria-hidden="true">↗</span>
-                  </div>
+                    <span class="artifact-cta__arrow" aria-hidden="true">↗</span>
+                  </button>
                 </div>
-              </button>
+              </div>
+
+              <!-- Open, borderless WebGL scissor-rendered 3D Artifact stage -->
+              <div
+                class="artifact-stage"
+                [attr.data-project-id]="project.id"
+                [attr.data-pattern]="project.pattern"
+                (click)="openProject(project, $event)"
+                role="presentation"
+                #artifactStage
+              >
+                @if (!scene.webglSupported()) {
+                  <div class="stage-fallback" [attr.data-fallback]="project.pattern" aria-hidden="true">
+                    <div class="fb-ring fb-ring--outer"></div>
+                    <div class="fb-ring fb-ring--inner"></div>
+                    <div class="fb-core"></div>
+                  </div>
+                }
+
+                <span class="stage-coord" aria-hidden="true">{{ project.coordinates }}</span>
+                <span class="stage-reticle stage-reticle--tl" aria-hidden="true"></span>
+                <span class="stage-reticle stage-reticle--br" aria-hidden="true"></span>
+              </div>
             </article>
           }
         </div>
@@ -221,146 +254,251 @@ import { ProjectVisualComponent } from '../project-visual/project-visual.compone
     </section>
   `,
   styles: `
-    .work-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 2rem;
-      align-items: start;
-    }
-
-    .project-card--offset {
-      margin-top: clamp(0rem, 4vw, 3.25rem);
-    }
-
-    .project-card {
-      background: var(--bg-panel);
-      border: 1px solid var(--line-subtle);
-      border-radius: var(--radius-xs);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      overflow: hidden;
-      transition: transform 0.38s var(--ease-out), border-color 0.32s var(--ease-out), box-shadow 0.38s var(--ease-out);
-    }
-
-    .project-card:hover,
-    .project-card:focus-within {
-      transform: translateY(-4px);
-      border-color: var(--line-strong);
-      box-shadow: 0 22px 48px rgba(2, 6, 18, 0.55);
-      --visual-scale: 1.035;
-    }
-
-    .project-card__trigger {
+    .artifact-list {
       display: flex;
       flex-direction: column;
-      width: 100%;
-      text-align: left;
     }
 
-    .project-card__visual {
+    .artifact-row {
       position: relative;
-      width: 100%;
+      display: grid;
+      grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+      gap: clamp(2rem, 5vw, 4.5rem);
+      align-items: center;
+      padding-block: clamp(3.5rem, 7.5vw, 6.25rem);
+      border-bottom: 1px solid var(--line-subtle);
     }
 
-    .project-card__code,
-    .project-card__stage {
-      position: absolute;
-      top: 0.75rem;
-      padding: 0.22rem 0.52rem;
-      font-family: var(--font-mono);
-      font-size: 0.64rem;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      background: rgba(5, 10, 21, 0.8);
-      border: 1px solid var(--line-medium);
-      border-radius: var(--radius-xs);
+    .artifact-row:first-child {
+      padding-top: clamp(1rem, 2.5vw, 2rem);
     }
 
-    .project-card__code {
-      left: 0.85rem;
-      color: var(--cyan);
+    .artifact-row:last-child {
+      border-bottom: none;
+      padding-bottom: clamp(1rem, 3vw, 2.5rem);
     }
 
-    .project-card__stage {
-      right: 0.85rem;
-      color: var(--amber);
-      border-color: rgba(244, 162, 97, 0.34);
+    .artifact-row--reversed {
+      grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
     }
 
-    .project-card__body {
+    .artifact-row--reversed .artifact-copy {
+      order: 2;
+    }
+
+    .artifact-row--reversed .artifact-stage {
+      order: 1;
+    }
+
+    /* Editorial Copy Column */
+    .artifact-copy {
       display: flex;
       flex-direction: column;
-      gap: 0.75rem;
-      padding: clamp(1.35rem, 2.5vw, 1.85rem);
+      align-items: flex-start;
+      position: relative;
+      z-index: 2;
     }
 
-    .project-card__meta {
-      display: flex;
+    .artifact-index {
+      display: inline-flex;
       align-items: center;
-      flex-wrap: wrap;
-      gap: 0.45rem;
+      gap: 0.75rem;
+      margin-bottom: 1.35rem;
       font-family: var(--font-mono);
-      font-size: 0.68rem;
-      letter-spacing: 0.08em;
+      font-size: 0.7rem;
+      letter-spacing: 0.12em;
       text-transform: uppercase;
+      flex-wrap: wrap;
+    }
+
+    .artifact-num {
+      color: var(--amber);
+      font-weight: 500;
+    }
+
+    .artifact-index__line {
+      width: 2rem;
+      height: 1px;
+      background: linear-gradient(90deg, var(--amber), var(--line-medium));
+      opacity: 0.65;
+    }
+
+    .artifact-meta {
       color: var(--text-muted);
     }
 
-    .meta-dot {
-      color: var(--amber);
-    }
-
-    .project-card__title {
-      font-size: clamp(1.35rem, 2.1vw, 1.7rem);
+    .artifact-title {
+      font-size: clamp(2rem, 3.8vw, 3.15rem);
       font-weight: 500;
-      letter-spacing: -0.02em;
+      letter-spacing: -0.032em;
+      line-height: 1.06;
       color: var(--text-primary);
+      transition: color 0.3s var(--ease-out);
     }
 
-    .project-card__subtitle {
-      font-size: 0.9rem;
+    .artifact-row--active .artifact-title {
+      color: #ffffff;
+    }
+
+    .artifact-subtitle {
+      margin-top: 0.65rem;
+      font-family: var(--font-display);
+      font-size: clamp(1rem, 1.35vw, 1.15rem);
       color: var(--blue-soft);
-      margin-top: -0.35rem;
+      font-weight: 400;
     }
 
-    .project-card__desc {
-      font-size: 0.94rem;
-      line-height: 1.62;
+    .artifact-desc {
+      margin-top: 1.3rem;
+      max-width: 48ch;
+      font-size: 0.98rem;
+      line-height: 1.68;
       color: var(--text-secondary);
     }
 
-    .project-card__chips {
+    .artifact-chips {
       display: flex;
       flex-wrap: wrap;
-      gap: 0.4rem;
-      margin-top: 0.35rem;
+      align-items: center;
+      gap: 0.45rem 0.55rem;
+      margin-top: 1.55rem;
     }
 
-    .chip--more {
-      color: var(--cyan);
-      border-color: rgba(92, 225, 255, 0.28);
+    .artifact-more {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      padding-left: 0.2rem;
     }
 
-    .project-card__cta {
+    .artifact-actions {
+      margin-top: 2rem;
+    }
+
+    .artifact-cta {
       display: inline-flex;
       align-items: center;
-      justify-content: space-between;
-      margin-top: 0.8rem;
-      padding-top: 0.95rem;
-      border-top: 1px solid var(--line-subtle);
+      gap: 0.75rem;
+      padding: 0.72rem 0;
       font-family: var(--font-mono);
-      font-size: 0.72rem;
-      letter-spacing: 0.08em;
+      font-size: 0.76rem;
+      letter-spacing: 0.1em;
       text-transform: uppercase;
       color: var(--cyan);
+      border-bottom: 1px solid rgba(92, 225, 255, 0.38);
+      transition: color 0.28s var(--ease-out), border-color 0.28s var(--ease-out), gap 0.28s var(--ease-out);
     }
 
-    .arrow {
+    .artifact-cta:hover,
+    .artifact-cta:focus-visible {
+      color: var(--amber);
+      border-bottom-color: var(--amber);
+      gap: 1.05rem;
+    }
+
+    .artifact-cta__arrow {
       transition: transform 0.28s var(--ease-out);
     }
 
-    .project-card:hover .arrow {
-      transform: translate(3px, -3px);
+    .artifact-cta:hover .artifact-cta__arrow,
+    .artifact-cta:focus-visible .artifact-cta__arrow {
+      transform: translate(2px, -2px);
+    }
+
+    /* Open, borderless 3D Artifact Stage (transparent so shared WebGL canvas shines through) */
+    .artifact-stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 11;
+      min-height: 290px;
+      cursor: pointer;
+      background:
+        radial-gradient(ellipse 68% 64% at 50% 50%, rgba(28, 86, 178, 0.14), transparent 72%);
+      transition: background 0.45s var(--ease-out);
+    }
+
+    .artifact-row--active .artifact-stage {
+      background:
+        radial-gradient(ellipse 72% 68% at 50% 50%, rgba(56, 146, 224, 0.2), rgba(244, 162, 97, 0.04) 48%, transparent 74%);
+    }
+
+    .stage-coord {
+      position: absolute;
+      bottom: 0.65rem;
+      right: 0.8rem;
+      font-family: var(--font-mono);
+      font-size: 0.62rem;
+      letter-spacing: 0.14em;
+      color: rgba(138, 162, 198, 0.56);
+      pointer-events: none;
+    }
+
+    .artifact-row--reversed .stage-coord {
+      right: auto;
+      left: 0.8rem;
+    }
+
+    .stage-reticle {
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      border-color: rgba(92, 225, 255, 0.28);
+      border-style: solid;
+      pointer-events: none;
+      transition: border-color 0.35s var(--ease-out), width 0.35s var(--ease-out), height 0.35s var(--ease-out);
+    }
+
+    .stage-reticle--tl {
+      top: 0.35rem;
+      left: 0.35rem;
+      border-width: 1px 0 0 1px;
+    }
+
+    .stage-reticle--br {
+      bottom: 0.35rem;
+      right: 0.35rem;
+      border-width: 0 1px 1px 0;
+    }
+
+    .artifact-row--active .stage-reticle {
+      border-color: rgba(244, 162, 97, 0.58);
+      width: 20px;
+      height: 20px;
+    }
+
+    /* CSS Fallback when WebGL is unavailable */
+    .stage-fallback {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      pointer-events: none;
+    }
+
+    .fb-ring {
+      position: absolute;
+      border-radius: 50%;
+      border: 1px solid rgba(92, 225, 255, 0.3);
+    }
+
+    .fb-ring--outer {
+      width: 58%;
+      aspect-ratio: 1;
+      border-style: dashed;
+    }
+
+    .fb-ring--inner {
+      width: 36%;
+      aspect-ratio: 1;
+      border-color: rgba(244, 162, 97, 0.42);
+    }
+
+    .fb-core {
+      width: 20%;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, rgba(92, 225, 255, 0.65), rgba(20, 62, 138, 0.25) 68%, transparent);
     }
 
     /* Project Case Study Drawer */
@@ -434,6 +572,7 @@ import { ProjectVisualComponent } from '../project-visual/project-visual.compone
       border: 1px solid var(--line-subtle);
       border-radius: var(--radius-xs);
       overflow: hidden;
+      opacity: 0.92;
     }
 
     .modal__facts {
@@ -547,13 +686,28 @@ import { ProjectVisualComponent } from '../project-visual/project-visual.compone
       justify-content: flex-end;
     }
 
-    @media (max-width: 860px) {
-      .work-grid {
+    @media (max-width: 900px) {
+      .artifact-row,
+      .artifact-row--reversed {
         grid-template-columns: 1fr;
+        gap: 1.75rem;
       }
 
-      .project-card--offset {
-        margin-top: 0;
+      .artifact-stage,
+      .artifact-row--reversed .artifact-stage {
+        order: 1;
+        min-height: 240px;
+        aspect-ratio: 16 / 11;
+      }
+
+      .artifact-copy,
+      .artifact-row--reversed .artifact-copy {
+        order: 2;
+      }
+
+      .artifact-row--reversed .stage-coord {
+        left: auto;
+        right: 0.8rem;
       }
     }
 
@@ -564,16 +718,21 @@ import { ProjectVisualComponent } from '../project-visual/project-visual.compone
     }
   `,
 })
-export class WorkComponent {
+export class WorkComponent implements AfterViewInit, OnDestroy {
   @ViewChild('modalPanel') private modalPanel?: ElementRef<HTMLDivElement>;
+  @ViewChildren('artifactStage') private artifactStages!: QueryList<ElementRef<HTMLElement>>;
+
   private readonly motion = inject(MotionService);
+  protected readonly scene = inject(SceneService);
+  private readonly hostRef = inject(ElementRef<HTMLElement>);
 
   protected readonly projects = PROJECTS_DATA;
   protected readonly selectedProject = signal<ProjectItem | null>(null);
+  protected readonly hoveredId = signal<string | null>(null);
   private lastTriggerEl: HTMLElement | null = null;
+  private localCtx: gsap.Context | null = null;
 
   constructor() {
-    // Allow Journey chapter chips to open the corresponding project case study
     effect(() => {
       const requestedId = this.motion.requestedProjectId();
       if (!requestedId) return;
@@ -587,6 +746,74 @@ export class WorkComponent {
     });
   }
 
+  ngAfterViewInit(): void {
+    // Register every project art area with the single shared WebGL renderer
+    this.artifactStages.forEach((ref) => {
+      const el = ref.nativeElement;
+      const id = el.dataset['projectId'];
+      const project = this.projects.find((p) => p.id === id);
+      if (id && project) {
+        this.scene.registerProjectArtifact(id, el, project.pattern);
+      }
+    });
+
+    // Choreograph viewport focus/reveal per project with GSAP ScrollTrigger
+    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.localCtx = gsap.context(() => {
+      this.projects.forEach((project) => {
+        const stageEl = this.hostRef.nativeElement.querySelector(
+          `[data-project-id="${project.id}"]`
+        ) as HTMLElement | null;
+        const copyEl = this.hostRef.nativeElement.querySelector(
+          `[data-artifact-copy="${project.id}"]`
+        ) as HTMLElement | null;
+
+        if (prefersReduced) {
+          this.scene.setProjectArtifactReveal(project.id, 1);
+          if (copyEl) gsap.set(copyEl, { opacity: 1, y: 0 });
+          return;
+        }
+
+        if (stageEl) {
+          ScrollTrigger.create({
+            trigger: stageEl,
+            start: 'top 86%',
+            end: 'bottom 14%',
+            onEnter: () => this.scene.setProjectArtifactReveal(project.id, 1),
+            onEnterBack: () => this.scene.setProjectArtifactReveal(project.id, 1),
+            onLeave: () => this.scene.setProjectArtifactReveal(project.id, 0.35),
+            onLeaveBack: () => this.scene.setProjectArtifactReveal(project.id, 0.35),
+          });
+        }
+
+        if (copyEl) {
+          gsap.fromTo(
+            copyEl,
+            { y: 26, opacity: 0.001 },
+            {
+              y: 0,
+              opacity: 1,
+              duration: 0.82,
+              ease: 'power3.out',
+              clearProps: 'transform,opacity',
+              scrollTrigger: {
+                trigger: copyEl,
+                start: 'top 86%',
+                once: true,
+              },
+            }
+          );
+        }
+      });
+    }, this.hostRef.nativeElement);
+  }
+
+  ngOnDestroy(): void {
+    this.localCtx?.revert();
+    this.localCtx = null;
+    this.projects.forEach((p) => this.scene.unregisterProjectArtifact(p.id));
+  }
+
   @HostListener('window:keydown.escape')
   onEscape(): void {
     if (this.selectedProject()) {
@@ -594,8 +821,19 @@ export class WorkComponent {
     }
   }
 
+  protected formatIndex(idx: number): string {
+    const n = String(idx + 1).padStart(2, '0');
+    const total = String(this.projects.length).padStart(2, '0');
+    return `${n} / ${total}`;
+  }
+
   protected formatDomain(domain: Exclude<SkillGroupId, 'exploring'>): string {
     return domain.charAt(0).toUpperCase() + domain.slice(1);
+  }
+
+  protected setHover(id: string, hovered: boolean): void {
+    this.hoveredId.set(hovered ? id : this.hoveredId() === id ? null : this.hoveredId());
+    this.scene.setProjectArtifactHover(id, hovered);
   }
 
   protected inspectSkillDomain(domain: Exclude<SkillGroupId, 'exploring'>): void {

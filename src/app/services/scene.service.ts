@@ -1,7 +1,19 @@
 import { Injectable, NgZone, inject, signal } from '@angular/core';
 import * as THREE from 'three';
 import { JOURNEY_CHAPTERS } from '../data/portfolio.data';
-import { CoreMaterialMode } from '../models/portfolio.models';
+import { CoreMaterialMode, ProjectVisualPattern } from '../models/portfolio.models';
+import { ArtifactInstance, createProjectArtifact } from './project-artifacts';
+
+interface RegisteredArtifactSlot {
+  id: string;
+  element: HTMLElement;
+  pattern: ProjectVisualPattern;
+  artifact: ArtifactInstance | null;
+  targetHover: number;
+  currentHover: number;
+  targetReveal: number;
+  currentReveal: number;
+}
 
 const CORE_VERTEX_SHADER = /* glsl */ `
   uniform float uTime;
@@ -258,6 +270,11 @@ export class SceneService {
   private currentWireOpacity = 0.085;
   private currentPointsAlpha = 0;
 
+  // Shared-renderer project artifact scissor slots (zero extra renderers/loops)
+  private artifactCamera: THREE.PerspectiveCamera | null = null;
+  private readonly artifactSlots = new Map<string, RegisteredArtifactSlot>();
+  private backdropWorkDim = 1;
+
   private geometries: THREE.BufferGeometry[] = [];
   private materials: THREE.Material[] = [];
 
@@ -380,6 +397,66 @@ export class SceneService {
     }
   }
 
+  /**
+   * Register a DOM element whose bounding box receives a live procedural 3D
+   * project artifact rendered through the single shared WebGLRenderer via scissor/viewport.
+   */
+  registerProjectArtifact(id: string, element: HTMLElement, pattern: ProjectVisualPattern): void {
+    const existing = this.artifactSlots.get(id);
+    if (existing) {
+      existing.element = element;
+      return;
+    }
+
+    const slot: RegisteredArtifactSlot = {
+      id,
+      element,
+      pattern,
+      artifact: null,
+      targetHover: 0,
+      currentHover: 0,
+      targetReveal: this.isReducedMotion() ? 1 : 0.35,
+      currentReveal: this.isReducedMotion() ? 1 : 0.35,
+    };
+
+    if (this.initialized && this.webglSupported()) {
+      const dpr = this.renderer?.getPixelRatio() ?? 1;
+      slot.artifact = createProjectArtifact(pattern, this.isSmallDevice, dpr);
+    }
+
+    this.artifactSlots.set(id, slot);
+    if (this.isReducedMotion() && this.initialized) {
+      this.renderOnce();
+    }
+  }
+
+  unregisterProjectArtifact(id: string): void {
+    const slot = this.artifactSlots.get(id);
+    if (!slot) return;
+    slot.artifact?.dispose();
+    this.artifactSlots.delete(id);
+  }
+
+  setProjectArtifactHover(id: string, hovered: boolean): void {
+    const slot = this.artifactSlots.get(id);
+    if (!slot) return;
+    slot.targetHover = hovered ? 1 : 0;
+    if (this.isReducedMotion() && this.initialized) {
+      slot.currentHover = slot.targetHover;
+      this.renderOnce();
+    }
+  }
+
+  setProjectArtifactReveal(id: string, reveal: number): void {
+    const slot = this.artifactSlots.get(id);
+    if (!slot) return;
+    slot.targetReveal = Math.max(0, Math.min(1, reveal));
+    if (this.isReducedMotion() && this.initialized) {
+      slot.currentReveal = slot.targetReveal;
+      this.renderOnce();
+    }
+  }
+
   private canCreateWebGL(): boolean {
     try {
       const testCanvas = document.createElement('canvas');
@@ -417,6 +494,11 @@ export class SceneService {
     );
     this.camera.position.set(0, 0.1, 7.6);
 
+    // Lightweight reusable camera for scissor-rendered project artifact slots
+    this.artifactCamera = new THREE.PerspectiveCamera(38, 1.2, 0.1, 30);
+    this.artifactCamera.position.set(0, 0.15, 5.15);
+    this.artifactCamera.lookAt(0, 0, 0);
+
     this.rootGroup = new THREE.Group();
     this.scene.add(this.rootGroup);
 
@@ -424,6 +506,14 @@ export class SceneService {
     this.buildOrbitalRings();
     this.buildParticleField();
     this.buildJourneyConstellation();
+
+    // Instantiate artifacts for any slots registered before WebGL init finished
+    const dpr = this.renderer?.getPixelRatio() ?? 1;
+    this.artifactSlots.forEach((slot) => {
+      if (!slot.artifact) {
+        slot.artifact = createProjectArtifact(slot.pattern, this.isSmallDevice, dpr);
+      }
+    });
   }
 
   private buildCore(): void {
@@ -826,6 +916,7 @@ export class SceneService {
     if (this.corePointsMaterial) {
       this.corePointsMaterial.uniforms['uPixelRatio'].value = dpr;
     }
+    this.artifactSlots.forEach((slot) => slot.artifact?.setPixelRatio(dpr));
 
     if (this.isReducedMotion()) {
       this.renderOnce();
@@ -959,18 +1050,23 @@ export class SceneService {
       mesh.rotation.y = calmTime * 0.65 + idx;
     });
 
+    // Softly dim backdrop core while scissor-rendered project artifacts take center stage
+    const workFadeIn = THREE.MathUtils.smoothstep(s, 0.25, 0.36);
+    const workFadeOut = THREE.MathUtils.smoothstep(s, 0.62, 0.72);
+    this.backdropWorkDim = 1 - workFadeIn * (1 - workFadeOut) * 0.78;
+
     // Shader uniforms
     if (this.coreMaterial) {
       this.coreMaterial.uniforms['uTime'].value = calmTime;
       this.coreMaterial.uniforms['uScroll'].value = s;
       this.coreMaterial.uniforms['uGather'].value = this.currentGather;
       this.coreMaterial.uniforms['uWarmAccent'].value = warmFinal;
-      this.coreMaterial.uniforms['uSurfaceAlpha'].value = this.currentSurfaceAlpha;
+      this.coreMaterial.uniforms['uSurfaceAlpha'].value = this.currentSurfaceAlpha * this.backdropWorkDim;
       this.coreMaterial.uniforms['uPointer'].value.copy(this.currentPointer);
     }
 
     if (this.coreWireMaterial) {
-      this.coreWireMaterial.opacity = this.currentWireOpacity;
+      this.coreWireMaterial.opacity = this.currentWireOpacity * this.backdropWorkDim;
       this.coreWireMaterial.color.setHex(this.warmStudioTint() ? 0xf4a261 : 0x5ce1ff);
     }
 
@@ -978,7 +1074,7 @@ export class SceneService {
       this.corePointsMaterial.uniforms['uTime'].value = calmTime;
       this.corePointsMaterial.uniforms['uScroll'].value = s;
       this.corePointsMaterial.uniforms['uGather'].value = this.currentGather;
-      this.corePointsMaterial.uniforms['uPointsAlpha'].value = this.currentPointsAlpha;
+      this.corePointsMaterial.uniforms['uPointsAlpha'].value = this.currentPointsAlpha * this.backdropWorkDim;
       this.corePointsMaterial.uniforms['uWarmAccent'].value = warmFinal;
       this.corePointsMaterial.uniforms['uPointer'].value.copy(this.currentPointer);
     }
@@ -993,11 +1089,67 @@ export class SceneService {
     if (this.nucleusMaterial) {
       this.nucleusMaterial.uniforms['uWarmAccent'].value = warmFinal;
     }
+
+    // Smooth hover/reveal interpolation for registered project artifacts
+    this.artifactSlots.forEach((slot) => {
+      slot.currentHover += (slot.targetHover - slot.currentHover) * lerpRate;
+      slot.currentReveal += (slot.targetReveal - slot.currentReveal) * lerpRate;
+    });
   }
 
   private renderOnce(): void {
     if (!this.renderer || !this.scene || !this.camera) return;
+
+    const vw = window.innerWidth;
+    const vh = Math.max(window.innerHeight, 1);
+
+    this.renderer.autoClear = false;
+    this.renderer.setScissorTest(false);
+    this.renderer.setViewport(0, 0, vw, vh);
+    this.renderer.clear();
+
+    // Pass 1: Persistent full-screen hero / constellation / material-lab backdrop
     this.renderer.render(this.scene, this.camera);
+
+    // Pass 2: On-screen procedural 3D Project Artifacts via shared-renderer scissor/viewport
+    if (this.artifactCamera && this.artifactSlots.size > 0) {
+      const reduced = this.isReducedMotion();
+      const calmTime = reduced ? 0 : this.elapsedTime;
+
+      this.artifactSlots.forEach((slot) => {
+        if (!slot.artifact) return;
+        const rect = slot.element.getBoundingClientRect();
+
+        // Skip rendering completely when offscreen or collapsed
+        if (rect.width < 10 || rect.height < 10 || rect.bottom <= 0 || rect.top >= vh) {
+          return;
+        }
+
+        const x = rect.left;
+        const y = vh - rect.bottom;
+        const w = rect.width;
+        const h = rect.height;
+
+        this.artifactCamera!.aspect = w / h;
+        this.artifactCamera!.updateProjectionMatrix();
+
+        slot.artifact.update(
+          calmTime,
+          slot.currentHover,
+          this.currentPointer,
+          slot.currentReveal,
+          reduced
+        );
+
+        this.renderer!.setScissorTest(true);
+        this.renderer!.setScissor(x, y, w, h);
+        this.renderer!.setViewport(x, y, w, h);
+        this.renderer!.render(slot.artifact.scene, this.artifactCamera!);
+      });
+
+      this.renderer.setScissorTest(false);
+      this.renderer.setViewport(0, 0, vw, vh);
+    }
   }
 
   dispose(): void {
@@ -1017,6 +1169,9 @@ export class SceneService {
       this.motionMediaQuery.removeEventListener('change', this.motionMediaHandler);
     }
 
+    this.artifactSlots.forEach((slot) => slot.artifact?.dispose());
+    this.artifactSlots.clear();
+
     this.geometries.forEach((g) => g.dispose());
     this.materials.forEach((m) => m.dispose());
     this.geometries = [];
@@ -1026,6 +1181,7 @@ export class SceneService {
     this.renderer = null;
     this.scene = null;
     this.camera = null;
+    this.artifactCamera = null;
     this.canvas = null;
     this.initialized = false;
   }

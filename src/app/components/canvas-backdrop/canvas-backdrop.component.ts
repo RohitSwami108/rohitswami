@@ -50,9 +50,9 @@ import { SceneService } from '../../services/scene.service';
       position: absolute;
       inset: 0;
       background:
-        radial-gradient(circle at 68% 36%, rgba(92, 225, 255, 0.08), transparent 46%),
-        radial-gradient(circle at 20% 72%, rgba(59, 130, 246, 0.07), transparent 48%),
-        radial-gradient(circle at 50% 50%, transparent 45%, rgba(4, 8, 18, 0.72) 100%);
+        radial-gradient(circle at 68% 36%, rgba(92, 225, 255, 0.06), transparent 46%),
+        radial-gradient(circle at 20% 72%, rgba(59, 130, 246, 0.05), transparent 48%),
+        radial-gradient(circle at 50% 50%, transparent 56%, rgba(4, 8, 18, 0.56) 100%);
       pointer-events: none;
     }
 

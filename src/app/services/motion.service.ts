@@ -177,6 +177,5 @@ export class MotionService {
     this.mm = null;
     this.ctx?.revert();
     this.ctx = null;
-    ScrollTrigger.getAll().forEach((st) => st.kill());
   }
 }
