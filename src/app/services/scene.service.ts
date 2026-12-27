@@ -2,6 +2,11 @@ import { Injectable, NgZone, inject, signal } from '@angular/core';
 import * as THREE from 'three';
 import { JOURNEY_CHAPTERS } from '../data/portfolio.data';
 import { CoreMaterialMode, ProjectVisualPattern } from '../models/portfolio.models';
+import {
+  CapabilityDomain,
+  CapabilityFieldInstance,
+  createCapabilityField,
+} from './capability-field';
 import { ArtifactInstance, createProjectArtifact } from './project-artifacts';
 
 interface RegisteredArtifactSlot {
@@ -273,7 +278,18 @@ export class SceneService {
   // Shared-renderer project artifact scissor slots (zero extra renderers/loops)
   private artifactCamera: THREE.PerspectiveCamera | null = null;
   private readonly artifactSlots = new Map<string, RegisteredArtifactSlot>();
-  private backdropWorkDim = 1;
+
+  // Shared-renderer 3D Capability Field slot (Skills section)
+  private capabilityField: CapabilityFieldInstance | null = null;
+  private capabilityElement: HTMLElement | null = null;
+  private capabilityDomain: CapabilityDomain = 'all';
+  private targetCapabilityReveal = 1;
+  private currentCapabilityReveal = 1;
+
+  // Section-driven backdrop dim so text-heavy sections stay calm & high-contrast
+  private targetBackdropDim = 1;
+  private currentBackdropDim = 1;
+  private lastDelta = 0.016;
 
   private geometries: THREE.BufferGeometry[] = [];
   private materials: THREE.Material[] = [];
@@ -457,6 +473,48 @@ export class SceneService {
     }
   }
 
+  /** Drive the background core intensity directly from the active DOM section */
+  setBackdropIntensity(intensity: number): void {
+    this.targetBackdropDim = Math.max(0, Math.min(1, intensity));
+    if (this.isReducedMotion() && this.initialized) {
+      this.currentBackdropDim = this.targetBackdropDim;
+      this.updateSceneTransforms(0);
+      this.renderOnce();
+    }
+  }
+
+  registerCapabilityField(element: HTMLElement): void {
+    this.capabilityElement = element;
+    if (this.initialized && this.webglSupported() && !this.capabilityField) {
+      const dpr = this.renderer?.getPixelRatio() ?? 1;
+      this.capabilityField = createCapabilityField(this.isSmallDevice, dpr);
+    }
+    if (this.isReducedMotion() && this.initialized) {
+      this.renderOnce();
+    }
+  }
+
+  unregisterCapabilityField(): void {
+    this.capabilityField?.dispose();
+    this.capabilityField = null;
+    this.capabilityElement = null;
+  }
+
+  setCapabilityDomain(domain: CapabilityDomain): void {
+    this.capabilityDomain = domain;
+    if (this.isReducedMotion() && this.initialized) {
+      this.renderOnce();
+    }
+  }
+
+  setCapabilityReveal(reveal: number): void {
+    this.targetCapabilityReveal = Math.max(0, Math.min(1, reveal));
+    if (this.isReducedMotion() && this.initialized) {
+      this.currentCapabilityReveal = this.targetCapabilityReveal;
+      this.renderOnce();
+    }
+  }
+
   private canCreateWebGL(): boolean {
     try {
       const testCanvas = document.createElement('canvas');
@@ -514,6 +572,9 @@ export class SceneService {
         slot.artifact = createProjectArtifact(slot.pattern, this.isSmallDevice, dpr);
       }
     });
+    if (this.capabilityElement && !this.capabilityField) {
+      this.capabilityField = createCapabilityField(this.isSmallDevice, dpr);
+    }
   }
 
   private buildCore(): void {
@@ -917,6 +978,7 @@ export class SceneService {
       this.corePointsMaterial.uniforms['uPixelRatio'].value = dpr;
     }
     this.artifactSlots.forEach((slot) => slot.artifact?.setPixelRatio(dpr));
+    this.capabilityField?.setPixelRatio(dpr);
 
     if (this.isReducedMotion()) {
       this.renderOnce();
@@ -952,6 +1014,7 @@ export class SceneService {
 
   private updateSceneTransforms(delta: number): void {
     if (!this.rootGroup || !this.coreGroup || !this.ringsGroup || !this.camera) return;
+    this.lastDelta = delta;
 
     const lerpRate = delta === 0 ? 1 : Math.min(1, delta * 5.2);
     this.currentScroll += (this.targetScroll - this.currentScroll) * lerpRate;
@@ -1050,10 +1113,13 @@ export class SceneService {
       mesh.rotation.y = calmTime * 0.65 + idx;
     });
 
-    // Softly dim backdrop core while scissor-rendered project artifacts take center stage
-    const workFadeIn = THREE.MathUtils.smoothstep(s, 0.25, 0.36);
-    const workFadeOut = THREE.MathUtils.smoothstep(s, 0.62, 0.72);
-    this.backdropWorkDim = 1 - workFadeIn * (1 - workFadeOut) * 0.78;
+    // Smooth section-driven backdrop dimming (keeps Work, Skills & About crisp and high-contrast)
+    this.currentBackdropDim += (this.targetBackdropDim - this.currentBackdropDim) * lerpRate;
+    const isDesktopLab = window.innerWidth >= 920;
+    const effectiveDim =
+      !isDesktopLab && this.targetBackdropDim > 0.85 && s > 0.6
+        ? Math.min(this.currentBackdropDim, 0.36)
+        : this.currentBackdropDim;
 
     // Shader uniforms
     if (this.coreMaterial) {
@@ -1061,12 +1127,12 @@ export class SceneService {
       this.coreMaterial.uniforms['uScroll'].value = s;
       this.coreMaterial.uniforms['uGather'].value = this.currentGather;
       this.coreMaterial.uniforms['uWarmAccent'].value = warmFinal;
-      this.coreMaterial.uniforms['uSurfaceAlpha'].value = this.currentSurfaceAlpha * this.backdropWorkDim;
+      this.coreMaterial.uniforms['uSurfaceAlpha'].value = this.currentSurfaceAlpha * effectiveDim;
       this.coreMaterial.uniforms['uPointer'].value.copy(this.currentPointer);
     }
 
     if (this.coreWireMaterial) {
-      this.coreWireMaterial.opacity = this.currentWireOpacity * this.backdropWorkDim;
+      this.coreWireMaterial.opacity = this.currentWireOpacity * effectiveDim;
       this.coreWireMaterial.color.setHex(this.warmStudioTint() ? 0xf4a261 : 0x5ce1ff);
     }
 
@@ -1074,7 +1140,7 @@ export class SceneService {
       this.corePointsMaterial.uniforms['uTime'].value = calmTime;
       this.corePointsMaterial.uniforms['uScroll'].value = s;
       this.corePointsMaterial.uniforms['uGather'].value = this.currentGather;
-      this.corePointsMaterial.uniforms['uPointsAlpha'].value = this.currentPointsAlpha * this.backdropWorkDim;
+      this.corePointsMaterial.uniforms['uPointsAlpha'].value = this.currentPointsAlpha * effectiveDim;
       this.corePointsMaterial.uniforms['uWarmAccent'].value = warmFinal;
       this.corePointsMaterial.uniforms['uPointer'].value.copy(this.currentPointer);
     }
@@ -1089,6 +1155,8 @@ export class SceneService {
     if (this.nucleusMaterial) {
       this.nucleusMaterial.uniforms['uWarmAccent'].value = warmFinal;
     }
+
+    this.currentCapabilityReveal += (this.targetCapabilityReveal - this.currentCapabilityReveal) * lerpRate;
 
     // Smooth hover/reveal interpolation for registered project artifacts
     this.artifactSlots.forEach((slot) => {
@@ -1146,10 +1214,34 @@ export class SceneService {
         this.renderer!.setViewport(x, y, w, h);
         this.renderer!.render(slot.artifact.scene, this.artifactCamera!);
       });
-
-      this.renderer.setScissorTest(false);
-      this.renderer.setViewport(0, 0, vw, vh);
     }
+
+    // Pass 3: On-screen 3D Capability Field (Skills section) via same shared renderer
+    if (this.capabilityField && this.capabilityElement) {
+      const rect = this.capabilityElement.getBoundingClientRect();
+      if (rect.width >= 20 && rect.height >= 20 && rect.bottom > 0 && rect.top < vh) {
+        const reduced = this.isReducedMotion();
+        const calmTime = reduced ? 0 : this.elapsedTime;
+        this.capabilityField.camera.aspect = rect.width / rect.height;
+        this.capabilityField.camera.updateProjectionMatrix();
+        this.capabilityField.update(
+          calmTime,
+          this.capabilityDomain,
+          this.currentPointer,
+          this.currentCapabilityReveal,
+          reduced,
+          this.lastDelta
+        );
+
+        this.renderer.setScissorTest(true);
+        this.renderer.setScissor(rect.left, vh - rect.bottom, rect.width, rect.height);
+        this.renderer.setViewport(rect.left, vh - rect.bottom, rect.width, rect.height);
+        this.renderer.render(this.capabilityField.scene, this.capabilityField.camera);
+      }
+    }
+
+    this.renderer.setScissorTest(false);
+    this.renderer.setViewport(0, 0, vw, vh);
   }
 
   dispose(): void {
@@ -1171,6 +1263,9 @@ export class SceneService {
 
     this.artifactSlots.forEach((slot) => slot.artifact?.dispose());
     this.artifactSlots.clear();
+    this.capabilityField?.dispose();
+    this.capabilityField = null;
+    this.capabilityElement = null;
 
     this.geometries.forEach((g) => g.dispose());
     this.materials.forEach((m) => m.dispose());

@@ -149,6 +149,17 @@ export class MotionService {
     const warmTarget =
       id === 'journey' ? 0.95 : id === 'lab' ? 0.52 : id === 'work' ? 0.35 : id === 'contact' ? 0.55 : 0.12;
     this.scene.setWarmAccent(warmTarget);
+
+    // Protect text contrast & keep scissor-rendered sections calm and uncrowded
+    const intensity =
+      id === 'hero' ? 1.0 :
+      id === 'lab' ? 1.0 :
+      id === 'journey' ? 0.68 :
+      id === 'contact' ? 0.44 :
+      id === 'about' ? 0.24 :
+      id === 'work' ? 0.16 :
+      0.14;
+    this.scene.setBackdropIntensity(intensity);
   }
 
   jumpToSkillDomain(domain: Exclude<SkillGroupId, 'exploring'>): void {

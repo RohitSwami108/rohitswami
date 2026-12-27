@@ -6,6 +6,7 @@
 .site-main {
   position: relative;
   z-index: var(--z-content);
+  isolation: isolate;
 }
 
 .site-main:focus {
