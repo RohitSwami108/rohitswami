@@ -1,0 +1,14 @@
+.site-shell {
+  position: relative;
+  min-height: 100vh;
+}
+
+.site-main {
+  position: relative;
+  z-index: var(--z-content);
+  isolation: isolate;
+}
+
+.site-main:focus {
+  outline: none;
+}
