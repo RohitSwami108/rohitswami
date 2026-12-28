@@ -18,15 +18,72 @@ import { SceneService } from '../../services/scene.service';
       @if (scene.webglSupported()) {
         <canvas #glCanvas class="backdrop__canvas"></canvas>
       } @else {
+        <!-- Static SVG/CSS fallback when WebGL is unavailable -->
         <div class="backdrop__fallback">
-          <div class="fallback-orb"></div>
-          <div class="fallback-ring fallback-ring--a"></div>
-          <div class="fallback-ring fallback-ring--b"></div>
-          <div class="fallback-dot fallback-dot--1"></div>
-          <div class="fallback-dot fallback-dot--2"></div>
-          <div class="fallback-dot fallback-dot--3"></div>
+          <svg
+            viewBox="0 0 1200 800"
+            preserveAspectRatio="xMidYMid slice"
+            class="fallback-svg"
+          >
+            <defs>
+              <linearGradient id="fbTrail" x1="0%" y1="100%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="rgba(226,141,87,0.58)" />
+                <stop offset="50%" stop-color="rgba(74,130,216,0.34)" />
+                <stop offset="100%" stop-color="rgba(103,213,240,0.42)" />
+              </linearGradient>
+              <radialGradient id="fbPad" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="rgba(226,141,87,0.32)" />
+                <stop offset="100%" stop-color="rgba(226,141,87,0)" />
+              </radialGradient>
+            </defs>
+
+            <!-- Curved ascent trail -->
+            <path
+              d="M 860 760 Q 820 500, 900 320 T 1060 40"
+              fill="none"
+              stroke="url(#fbTrail)"
+              stroke-width="2.2"
+              stroke-dasharray="6 8"
+            />
+            <!-- Subtle stars -->
+            <circle cx="220" cy="140" r="1.6" fill="rgba(236,233,225,0.48)" />
+            <circle cx="480" cy="95" r="1.2" fill="rgba(236,233,225,0.38)" />
+            <circle cx="640" cy="210" r="1.8" fill="rgba(103,213,240,0.45)" />
+            <circle cx="1010" cy="190" r="1.4" fill="rgba(236,233,225,0.42)" />
+            <circle cx="320" cy="360" r="1.2" fill="rgba(236,233,225,0.3)" />
+            <circle cx="710" cy="480" r="1.5" fill="rgba(226,141,87,0.42)" />
+
+            <!-- Launchpad warm base glow -->
+            <ellipse cx="890" cy="645" rx="180" ry="52" fill="url(#fbPad)" />
+
+            <!-- Procedural static rocket silhouette -->
+            <g transform="translate(890 365) rotate(-5)">
+              <!-- Exhaust plume -->
+              <polygon points="-16,135 16,135 0,255" fill="rgba(226,141,87,0.48)" />
+              <polygon points="-8,135 8,135 0,210" fill="rgba(255,244,218,0.68)" />
+              <!-- Fins -->
+              <path d="M -26 60 L -58 118 L -58 134 L -24 114 Z" fill="#1b263a" stroke="rgba(103,213,240,0.35)" />
+              <path d="M 26 60 L 58 118 L 58 134 L 24 114 Z" fill="#1b263a" stroke="rgba(103,213,240,0.35)" />
+              <!-- Fuselage -->
+              <path
+                d="M 0 -138 C 22 -96, 28 -48, 28 10 L 28 112 L -28 112 L -28 10 C -28 -48, -22 -96, 0 -138 Z"
+                fill="rgba(214,209,199,0.9)"
+                stroke="rgba(103,213,240,0.42)"
+                stroke-width="1.2"
+              />
+              <!-- Accent band -->
+              <rect x="-28" y="-12" width="56" height="10" fill="#c96240" opacity="0.9" />
+              <!-- Interstage band -->
+              <rect x="-26" y="-66" width="52" height="10" fill="#1b263a" />
+              <!-- Nozzle -->
+              <path d="M -14 112 L 14 112 L 20 135 L -20 135 Z" fill="#101622" />
+              <!-- Porthole -->
+              <circle cx="0" cy="-36" r="6" fill="rgba(103,213,240,0.85)" />
+            </g>
+          </svg>
         </div>
       }
+      <div class="backdrop__atmosphere"></div>
       <div class="backdrop__vignette"></div>
     </div>
   `,
@@ -46,104 +103,48 @@ import { SceneService } from '../../services/scene.service';
       pointer-events: none;
     }
 
+    .backdrop__atmosphere {
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 56% 36% at 72% 84%, rgba(201, 98, 64, 0.11), transparent 70%),
+        radial-gradient(ellipse 58% 44% at 72% 24%, rgba(74, 130, 216, 0.08), transparent 72%);
+      pointer-events: none;
+    }
+
     .backdrop__vignette {
       position: absolute;
       inset: 0;
       background:
-        radial-gradient(circle at 68% 36%, rgba(92, 225, 255, 0.06), transparent 46%),
-        radial-gradient(circle at 20% 72%, rgba(59, 130, 246, 0.05), transparent 48%),
-        radial-gradient(circle at 50% 50%, transparent 56%, rgba(4, 8, 18, 0.56) 100%);
+        linear-gradient(90deg, rgba(7, 11, 20, 0.56) 0%, rgba(7, 11, 20, 0.18) 48%, rgba(7, 11, 20, 0.12) 100%),
+        radial-gradient(circle at 50% 50%, transparent 56%, rgba(4, 8, 18, 0.52) 100%);
       pointer-events: none;
     }
 
-    /* CSS fallback when WebGL is unavailable */
     .backdrop__fallback {
       position: relative;
       width: 100%;
       height: 100%;
       background:
-        radial-gradient(circle at 68% 44%, rgba(36, 98, 186, 0.34), transparent 36%),
-        radial-gradient(circle at 72% 40%, rgba(92, 225, 255, 0.16), transparent 24%),
-        radial-gradient(circle at 25% 78%, rgba(244, 162, 97, 0.08), transparent 32%),
+        radial-gradient(ellipse 68% 48% at 74% 76%, rgba(201, 98, 64, 0.16), transparent 64%),
+        radial-gradient(ellipse 54% 48% at 74% 26%, rgba(44, 88, 152, 0.24), transparent 66%),
         var(--bg-void);
     }
 
-    .fallback-orb {
-      position: absolute;
-      right: 14%;
-      top: 28%;
-      width: clamp(220px, 28vw, 390px);
-      aspect-ratio: 1;
-      border-radius: 50%;
-      background: radial-gradient(
-        circle at 36% 32%,
-        rgba(92, 225, 255, 0.36),
-        rgba(28, 78, 162, 0.24) 50%,
-        rgba(7, 13, 28, 0.12) 82%
-      );
-      border: 1px solid rgba(92, 225, 255, 0.22);
-      box-shadow: inset 0 0 55px rgba(92, 225, 255, 0.12);
-    }
-
-    .fallback-ring {
-      position: absolute;
-      right: 10%;
-      top: 22%;
-      border-radius: 50%;
-      border: 1px solid rgba(120, 180, 255, 0.18);
-      pointer-events: none;
-    }
-
-    .fallback-ring--a {
-      width: clamp(320px, 38vw, 520px);
-      height: clamp(210px, 24vw, 340px);
-      transform: rotate(-18deg);
-    }
-
-    .fallback-ring--b {
-      width: clamp(380px, 44vw, 600px);
-      height: clamp(260px, 30vw, 410px);
-      transform: rotate(22deg);
-      border-color: rgba(244, 162, 97, 0.2);
-    }
-
-    .fallback-dot {
-      position: absolute;
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: var(--cyan);
-      box-shadow: 0 0 14px var(--cyan);
-    }
-
-    .fallback-dot--1 {
-      right: 22%;
-      top: 26%;
-      background: var(--amber);
-      box-shadow: 0 0 14px var(--amber);
-    }
-
-    .fallback-dot--2 {
-      right: 36%;
-      top: 58%;
-    }
-
-    .fallback-dot--3 {
-      left: 16%;
-      top: 34%;
-      opacity: 0.55;
+    .fallback-svg {
+      width: 100%;
+      height: 100%;
+      opacity: 0.78;
     }
 
     @media (max-width: 959px) {
-      .fallback-orb,
-      .fallback-ring {
-        right: 50%;
-        transform: translateX(50%) rotate(-14deg);
-        opacity: 0.65;
+      .backdrop__vignette {
+        background:
+          linear-gradient(180deg, rgba(7, 11, 20, 0.36) 0%, rgba(7, 11, 20, 0.58) 54%, rgba(7, 11, 20, 0.78) 100%);
       }
-      .fallback-orb {
-        top: 16%;
-        transform: translateX(50%);
+
+      .fallback-svg {
+        opacity: 0.34;
       }
     }
   `,

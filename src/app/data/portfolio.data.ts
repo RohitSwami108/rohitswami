@@ -1,55 +1,61 @@
 import {
   JourneyChapter,
-  LearningReflection,
   NavItem,
   ProfileData,
   ProjectItem,
+  SectionCopy,
   SkillGroup,
   SkillMapEdge,
   SkillMapNode,
 } from '../models/portfolio.models';
 
-/**
- * CENTRAL PORTFOLIO DATA FILE
- * ---------------------------------------------------------------------------
- * Update profile details, the "Learning by building" reflection, career
- * chapters, skills, or append new projects in PROJECTS_DATA without changing
- * layout code.
- *
- * LOCATION NOTE:
- * The workspace currently holds 'Greater Noida'. The supplied CV lists
- * 'Gurugram, India'. Confirm which city you want published and update
- * PROFILE_DATA.location below.
- */
-
 export const NAV_ITEMS: NavItem[] = [
-  { id: 'work', label: 'Work', index: '01' },
-  { id: 'journey', label: 'Path', index: '02' },
-  { id: 'skills', label: 'Skills', index: '03' },
-  { id: 'about', label: 'About', index: '04' },
-  { id: 'contact', label: 'Contact', index: '05' },
+  { id: 'journey', label: 'Experience' },
+  { id: 'work', label: 'Projects' },
+  { id: 'skills', label: 'Skills' },
+  { id: 'learning', label: 'Learning' },
+  { id: 'contact', label: 'Contact' },
 ];
+
+export const SECTION_COPY: Record<'journey' | 'work' | 'skills' | 'learning', SectionCopy> = {
+  journey: {
+    eyebrow: 'Experience',
+    title: '2020 to present',
+    lead: 'My scope grew steadily over time—from campaign interfaces and dashboards, into Angular service workflows, and now across APIs and data on travel platforms.',
+  },
+  work: {
+    eyebrow: 'Selected work',
+    title: 'Projects I’ve contributed to',
+    lead: 'Travel, service-support, and marketing platforms built with product and engineering teams. Open any project for context, my contribution, and the stack used.',
+  },
+  skills: {
+    eyebrow: 'Skills',
+    title: 'What I work with',
+    lead: 'Frontend, engineering practice, backend APIs, and data work together in day-to-day delivery. Choose a domain to highlight its tools and related projects.',
+  },
+  learning: {
+    eyebrow: 'Next',
+    title: 'What I’m learning',
+    lead: 'Areas I am studying through steady self-improvement to strengthen the systems behind the features I build. None of these are claimed as completed expertise.',
+  },
+};
 
 export const PROFILE_DATA: ProfileData = {
   name: 'Rohit Swami',
   role: 'Senior Full-Stack Developer',
-  conceptTitle: 'I kept going past the screen.',
+  headline: 'I kept following the work further.',
   tagline:
-    'I started in frontend development. Over time, I followed the work further—into larger Angular applications, APIs, and data. Now I help build travel platforms across the interface and the systems behind it.',
-  heroStatus: 'Angular · TypeScript · ASP.NET Core · SQL Server',
+    'I started with frontend work, learning how to make complex workflows clear for the people using them. As projects grew, I kept following the work further—through Angular architecture, APIs, and data. I’m still learning, improving, and taking on a wider part of the systems I help build.',
+  launchCta: 'Start from 2020',
+  skipCta: 'Jump to projects',
   email: 'rohitswami171999@gmail.com',
-  // Add verified external links (e.g. GitHub, LinkedIn) when ready.
   socialLinks: [],
-  // Verify before publishing: current workspace value is 'Greater Noida', CV states 'Gurugram, India'.
   location: 'Greater Noida',
-  aboutLead:
-    'I like understanding the full path a request takes—from the screen someone interacts with, through the API that handles it, down to the data that backs it.',
-  aboutParagraphs: [
-    'My work started on the frontend, building campaign management interfaces, analytics dashboards, and third-party advertising integrations. That gave me a strong respect for clear layouts, responsive behavior, and details that actually help people finish a task.',
-    'At Cinntra Infotech, the scope widened into larger Angular applications, ticket and service workflows, system-selection tools, and SAP-connected API integrations.',
-    'Today at Quadlabs Technologies, I contribute across B2B and B2B2B travel platforms—working with Angular 16–18, Signals, Angular Material, SignalR, and Google Maps alongside ASP.NET Core Web API, C#, Entity Framework Core, LINQ, JWT authentication, and SQL Server.',
-  ],
-  aboutPrinciples: [],
+  aboutSummary:
+    'I like understanding the full path a request takes—from the screen someone uses, through the API that handles it, down to the data behind it.',
+  contactTitle: 'Get in touch',
+  contactCopy:
+    'If you’re working on Angular applications, ASP.NET Core services, or enterprise web platforms, feel free to email me directly.',
 };
 
 export const JOURNEY_CHAPTERS: JourneyChapter[] = [
@@ -61,12 +67,12 @@ export const JOURNEY_CHAPTERS: JourneyChapter[] = [
     period: 'May 2020 – July 2022',
     startYear: '2020',
     endYear: '2022',
-    phaseLabel: 'Campaign interfaces & dashboards',
+    phaseLabel: 'Campaign management, dashboards & API integrations',
+    scopeNote:
+      'I built frontend interfaces, analytics dashboards, and third-party advertising integrations—getting comfortable turning busy workflows into clear, responsive screens.',
     threadStage: 'learn',
-    threadNote: 'Frontend foundations and third-party APIs',
-    coordinates: 'May 2020 – Jul 2022',
     summary:
-      'Built frontend features for a social marketing and advertising campaign platform—working on campaign management interfaces, analytics dashboards, responsive styling, and integrations associated with several advertising platforms.',
+      'I collaborated on frontend features for a social marketing and advertising campaign platform, focusing on campaign setup, dashboards, responsive styling, and connecting UI flows with multiple advertising APIs.',
     focusAreas: [
       'Campaign management interfaces and analytics dashboards',
       'Angular 16, JavaScript, HTML, CSS, and SASS implementation',
@@ -82,7 +88,6 @@ export const JOURNEY_CHAPTERS: JourneyChapter[] = [
       'Advertising APIs',
     ],
     relatedProjectIds: ['social-marketing-ads'],
-    constellationAnchor: { x: -2.4, y: -0.6, z: 0.4 },
   },
   {
     id: 'cinntra',
@@ -92,12 +97,12 @@ export const JOURNEY_CHAPTERS: JourneyChapter[] = [
     period: 'July 2022 – October 2024',
     startYear: '2022',
     endYear: '2024',
-    phaseLabel: 'Larger Angular applications & SAP workflows',
+    phaseLabel: 'Angular applications, service workflows & SAP integration',
+    scopeNote:
+      'My scope widened into larger Angular applications, ticket and service workflows, and SAP-connected API integrations built alongside the team.',
     threadStage: 'build',
-    threadNote: 'Modular Angular work and service integrations',
-    coordinates: 'Jul 2022 – Oct 2024',
     summary:
-      'Contributed to Angular frontend work for sales and service support platforms—building ticket management features, system-selection tools, responsive components, and SAP-connected API workflows.',
+      'I contributed Angular frontend work for sales and service support platforms—building ticket management screens, guided system-selection tools, reusable components, and API coordination with SAP.',
     focusAreas: [
       'Ticket management and system-selection frontend features',
       'SAP integration and structured API workflows',
@@ -114,7 +119,6 @@ export const JOURNEY_CHAPTERS: JourneyChapter[] = [
       'SAP Integration',
     ],
     relatedProjectIds: ['ang-india'],
-    constellationAnchor: { x: 0.1, y: 0.75, z: -0.35 },
   },
   {
     id: 'quadlabs',
@@ -124,12 +128,12 @@ export const JOURNEY_CHAPTERS: JourneyChapter[] = [
     period: 'November 2024 – Present',
     startYear: '2024',
     endYear: 'Present',
-    phaseLabel: 'Travel platforms across interface, API, and data',
+    phaseLabel: 'Angular & full-stack travel-platform work',
+    scopeNote:
+      'Now I work across both interface and backend—pairing reusable Angular 16–18 features with ASP.NET Core Web API, EF Core, and SQL Server on travel platforms.',
     threadStage: 'improve',
-    threadNote: 'Angular and full-stack travel-platform work',
-    coordinates: 'Nov 2024 – Present',
     summary:
-      'Help build B2B and B2B2B travel platforms across the frontend and backend—contributing reusable Angular 16–18 features, Signals state handling, SignalR, and multilingual UI alongside ASP.NET Core Web API, C#, SQL Server, EF Core, LINQ, and JWT.',
+      'With product and engineering teammates, I help build B2B and B2B2B travel platforms across Angular 16–18, Signals state handling, SignalR, and multilingual UI alongside ASP.NET Core Web API, C#, SQL Server, EF Core, LINQ, and JWT.',
     focusAreas: [
       'Travel booking, traveler profile, credit-limit, and management workflows',
       'Reusable Angular features, Signals, performance and state handling, and multilingual UI',
@@ -150,40 +154,11 @@ export const JOURNEY_CHAPTERS: JourneyChapter[] = [
       'JWT',
     ],
     relatedProjectIds: ['al-naboodah', 'saudia-traveler'],
-    constellationAnchor: { x: 2.35, y: 0.15, z: 0.5 },
   },
 ];
 
-export const LEARNING_REFLECTION: LearningReflection = {
-  eyebrow: 'How it grew',
-  heading: 'Learning by doing the work',
-  body: 'I’ve grown by following the work itself—starting in frontend development, taking on larger Angular applications, and steadily expanding into APIs and data. I’m continuing to build on that foundation through deeper study of automated testing, architecture, Docker, cloud, and system design.',
-  stages: [
-    {
-      stage: 'learn',
-      label: 'Frontend',
-      detail: 'Campaign UI, dashboards, and third-party APIs',
-    },
-    {
-      stage: 'build',
-      label: 'Angular & Integrations',
-      detail: 'Larger applications, service flows, and SAP-connected APIs',
-    },
-    {
-      stage: 'improve',
-      label: 'Full-Stack',
-      detail: 'Travel platforms across UI, APIs, state, and SQL Server',
-    },
-  ],
-};
-
-/**
- * SELECTED WORK
- * ---------------------------------------------------------------------------
- * Append a new ProjectItem object here to add a project without editing layout code.
- * Patterns: 'routes' | 'orbits' | 'grid' | 'signals' | 'constellation'
- */
 export const PROJECTS_DATA: ProjectItem[] = [
+  // Optional caseStudy fields (challenge, decision, lesson) render automatically when filled in.
   {
     id: 'al-naboodah',
     code: '01',
@@ -195,7 +170,7 @@ export const PROJECTS_DATA: ProjectItem[] = [
     date: 'November 2025',
     role: 'Software Developer',
     shortDescription:
-      'Booking, reporting, and credit-limit management workflows built with reusable Angular 18 features, Signals, SignalR, and ASP.NET Core services.',
+      'I contributed reusable Angular 18 booking, reporting, and credit-limit workflows with Signals, multilingual UI, SignalR, and ASP.NET Core APIs.',
     contributions: [
       'Contributed to booking and management workflows across B2B and B2B2B travel flows.',
       'Built reusable Angular 18 features using Signals, Angular Material, and structured state handling.',
@@ -219,15 +194,14 @@ export const PROJECTS_DATA: ProjectItem[] = [
     ],
     skillDomains: ['frontend', 'engineering', 'backend', 'data'],
     pattern: 'routes',
-    coordinates: 'Quadlabs · Nov 2025',
     links: [],
     caseStudy: {
       context:
-        'An enterprise B2B / B2B2B travel platform at Quadlabs Technologies supporting booking operations, reporting, credit-limit management, and multilingual access.',
+        'A B2B and B2B2B travel platform at Quadlabs Technologies supporting booking operations, reporting, credit-limit management, and multilingual access.',
       architectureNote:
-        'Angular 18 frontend using Angular Material, Signals, REST APIs, SignalR, and Google Maps connected to an ASP.NET Core Web API, C#, SQL Server, EF Core, LINQ, and JWT backend.',
+        'Angular 18 frontend using Angular Material, Signals, REST APIs, SignalR, and Google Maps connected to ASP.NET Core Web API, C#, SQL Server, EF Core, LINQ, and JWT.',
       engineeringFocus:
-        'Developing reusable Angular features, handling multilingual and responsive operational layouts, integrating real-time updates through SignalR, and improving performance and state handling.',
+        'Building reusable Angular features, supporting multilingual and responsive operational layouts, handling SignalR updates, and improving state handling and performance.',
     },
   },
   {
@@ -241,7 +215,7 @@ export const PROJECTS_DATA: ProjectItem[] = [
     date: 'November 2024',
     role: 'Software Developer',
     shortDescription:
-      'Traveler profiles, booking history, multi-city options, price comparison, and ancillary service selection across a B2B travel portal.',
+      'I worked on traveler profiles, booking history, multi-city options, price comparison, and ancillary service selection across the customer portal.',
     contributions: [
       'Contributed to traveler profile and document management screens alongside booking history views.',
       'Worked on price comparison and multi-city booking option flows within the customer portal.',
@@ -264,15 +238,14 @@ export const PROJECTS_DATA: ProjectItem[] = [
     ],
     skillDomains: ['frontend', 'backend', 'data'],
     pattern: 'orbits',
-    coordinates: 'Quadlabs · Nov 2024',
     links: [],
     caseStudy: {
       context:
-        'A B2B travel platform at Quadlabs Technologies centered on traveler profiles, booking management, multi-city options, and flight ancillary services.',
+        'A B2B travel platform at Quadlabs Technologies focused on traveler profiles, booking management, multi-city options, and flight ancillary services.',
       architectureNote:
         'Angular 16, Angular Material, and SASS frontend paired with Google Analytics and an ASP.NET Core Web API, C#, SQL Server, EF Core, LINQ, and JWT backend.',
       engineeringFocus:
-        'Coordinating multi-step traveler booking and ancillary workflows cleanly between customer portal interfaces, REST APIs, and relational data access.',
+        'Coordinating multi-step traveler booking and ancillary flows cleanly across portal UI, REST APIs, and relational data access.',
     },
   },
   {
@@ -286,7 +259,7 @@ export const PROJECTS_DATA: ProjectItem[] = [
     date: 'March 2024',
     role: 'Front-End Developer',
     shortDescription:
-      'Frontend workflows for ticket management, SAP integration, and guided system-selection tools built with Angular 17 and Google Maps.',
+      'I built Angular 17 frontend workflows for ticket management, guided system selection, Google Maps views, and SAP-connected API endpoints.',
     contributions: [
       'Built frontend features for ticket management within sales and service support operations.',
       'Connected UI workflows with SAP integration endpoints and structured API responses.',
@@ -305,15 +278,14 @@ export const PROJECTS_DATA: ProjectItem[] = [
     ],
     skillDomains: ['frontend', 'engineering'],
     pattern: 'grid',
-    coordinates: 'Cinntra · Mar 2024',
     links: [],
     caseStudy: {
       context:
-        'A sales and service support platform built at Cinntra Infotech for ticket management, guided system selection, and SAP-connected support workflows.',
+        'A sales and service support platform at Cinntra Infotech covering ticket management, guided system selection, and SAP-connected workflows.',
       architectureNote:
-        'Angular 17 frontend using TypeScript, JavaScript, HTML, CSS, SASS, Google Maps, and API workflows connected to SAP.',
+        'Angular 17 frontend with TypeScript, JavaScript, HTML, CSS, SASS, Google Maps, and API integrations connected to SAP.',
       engineeringFocus:
-        'Structuring responsive component workflows around ticket lifecycles, selection tools, and reliable API coordination with an enterprise SAP backend.',
+        'Structuring responsive component workflows around ticket lifecycles, system-selection steps, and reliable API coordination.',
     },
   },
   {
@@ -327,7 +299,7 @@ export const PROJECTS_DATA: ProjectItem[] = [
     date: 'July 2022',
     role: 'Front-End Developer',
     shortDescription:
-      'Campaign management and analytics dashboard workflows integrating multiple social and advertising APIs.',
+      'I built campaign management screens, analytics dashboards, and frontend workflows integrating several social and advertising APIs.',
     contributions: [
       'Built frontend interfaces for campaign setup, management, and monitoring.',
       'Contributed to analytics dashboard views built with Angular 16, JavaScript, HTML, CSS, and SASS.',
@@ -349,15 +321,14 @@ export const PROJECTS_DATA: ProjectItem[] = [
     ],
     skillDomains: ['frontend', 'engineering'],
     pattern: 'signals',
-    coordinates: 'ANSIT · Jul 2022',
     links: [],
     caseStudy: {
       context:
-        'A social marketing and advertising campaign platform developed at ANSIT unifying multi-channel campaign management and analytics views.',
+        'A social marketing and advertising campaign platform at ANSIT bringing multi-channel campaign management and analytics views together.',
       architectureNote:
         'Angular 16 frontend using JavaScript, HTML, CSS, SASS, Google Maps, and integrations associated with Meta, LinkedIn, Snapchat, Instagram, Indeed, and Google Ads.',
       engineeringFocus:
-        'Building clear frontend dashboard interfaces and managing consistent UI workflows across multiple external social and advertising APIs.',
+        'Keeping dashboard interfaces clear and responsive while coordinating consistent UI workflows across multiple external advertising APIs.',
     },
   },
 ];
@@ -365,9 +336,8 @@ export const PROJECTS_DATA: ProjectItem[] = [
 export const SKILL_GROUPS: SkillGroup[] = [
   {
     id: 'frontend',
-    code: 'Frontend',
     title: 'Frontend',
-    subtitle: 'Interfaces, Angular architecture, and state patterns',
+    subtitle: 'Interfaces, Angular structure, and state handling',
     skills: [
       'Angular',
       'TypeScript',
@@ -381,8 +351,20 @@ export const SKILL_GROUPS: SkillGroup[] = [
     ],
   },
   {
+    id: 'engineering',
+    title: 'Engineering',
+    subtitle: 'Day-to-day habits across UI and integration work',
+    skills: [
+      'Reusable Components',
+      'Lazy Loading',
+      'Performance Optimization',
+      'API Integration',
+      'Responsive UI',
+      'Multilingual UI',
+    ],
+  },
+  {
     id: 'backend',
-    code: 'Backend',
     title: 'Backend',
     subtitle: 'APIs, services, and authentication',
     skills: [
@@ -395,33 +377,17 @@ export const SKILL_GROUPS: SkillGroup[] = [
   },
   {
     id: 'data',
-    code: 'Data',
     title: 'Data',
     subtitle: 'Relational persistence and ORM queries',
     skills: ['SQL Server', 'Entity Framework Core', 'LINQ'],
   },
   {
-    id: 'engineering',
-    code: 'Practice',
-    title: 'Engineering',
-    subtitle: 'Cross-cutting habits applied day to day',
-    skills: [
-      'Reusable Components',
-      'Lazy Loading',
-      'Performance Optimization',
-      'API Integration',
-      'Responsive UI',
-      'Multilingual UI',
-    ],
-  },
-  {
     id: 'exploring',
-    code: 'Next',
     title: 'What I’m learning',
-    subtitle: 'Areas I’m actively studying—not yet claimed as completed expertise',
+    subtitle: 'Ongoing study areas—not completed expertise',
     isLearningGoal: true,
     skills: [
-      'Automated Testing',
+      'Automated testing',
       'Architecture',
       'Docker',
       'CI/CD',
@@ -429,7 +395,7 @@ export const SKILL_GROUPS: SkillGroup[] = [
       'Caching',
       'Messaging',
       'Observability',
-      'System Design',
+      'System design',
     ],
   },
 ];

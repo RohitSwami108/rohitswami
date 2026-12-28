@@ -7,14 +7,13 @@ import { PROFILE_DATA } from '../../data/portfolio.data';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section id="contact" class="section contact" aria-labelledby="contact-heading">
+      <div class="contact__glow" aria-hidden="true"></div>
       <div class="container">
         <div class="contact__wrap" data-reveal>
-          <span class="eyebrow">Get in touch</span>
-          <h2 id="contact-heading" class="contact__title">Let’s talk</h2>
-          <p class="contact__copy">
-            If you’re working on Angular applications, ASP.NET Core services, or travel and
-            enterprise web platforms, feel free to reach out.
-          </p>
+          <span class="eyebrow">Contact</span>
+          <h2 id="contact-heading" class="contact__title">{{ profile.contactTitle }}</h2>
+          <p class="contact__lead">{{ profile.aboutSummary }}</p>
+          <p class="contact__copy">{{ profile.contactCopy }}</p>
 
           @if (profile.email) {
             <div class="contact__actions">
@@ -34,7 +33,7 @@ import { PROFILE_DATA } from '../../data/portfolio.data';
           }
 
           @if (profile.socialLinks.length) {
-            <div class="social-links" aria-label="External profiles">
+            <div class="social-links" aria-label="Verified profiles">
               @for (link of profile.socialLinks; track link.url) {
                 <a
                   class="contact__link"
@@ -53,13 +52,11 @@ import { PROFILE_DATA } from '../../data/portfolio.data';
         <footer class="footer">
           <div class="footer__left">
             <span class="footer__name">{{ profile.name }}</span>
-            @if (profile.location) {
-              <span class="footer__sep" aria-hidden="true">·</span>
-              <span>{{ profile.location }}</span>
-            }
+            <span class="footer__sep" aria-hidden="true">·</span>
+            <span>{{ profile.location }}</span>
           </div>
           <div class="footer__right">
-            <span>Senior Full-Stack Developer</span>
+            <span>{{ profile.role }}</span>
           </div>
         </footer>
       </div>
@@ -67,24 +64,54 @@ import { PROFILE_DATA } from '../../data/portfolio.data';
   `,
   styles: `
     .contact {
-      padding-bottom: clamp(2.5rem, 6vw, 4rem);
+      position: relative;
+      padding-top: clamp(5rem, 11vw, 9rem);
+      padding-bottom: clamp(2.5rem, 5vw, 3.75rem);
+      border-top: 1px solid var(--line-subtle);
+      overflow: hidden;
+    }
+
+    .contact__glow {
+      position: absolute;
+      inset: auto -20% -60% -20%;
+      height: 110%;
+      border-radius: 50%;
+      background: radial-gradient(
+        ellipse 60% 50% at 50% 0%,
+        rgba(226, 141, 87, 0.14),
+        rgba(74, 130, 216, 0.1) 40%,
+        transparent 72%
+      );
+      pointer-events: none;
     }
 
     .contact__wrap {
+      position: relative;
+      z-index: 2;
       max-width: 660px;
+      text-shadow: 0 2px 20px rgba(7, 11, 20, 0.72);
     }
 
     .contact__title {
-      font-size: clamp(2.5rem, 5.5vw, 4.2rem);
+      font-size: clamp(2.5rem, 5.5vw, 4.15rem);
       font-weight: 500;
       letter-spacing: -0.036em;
       color: var(--text-primary);
     }
 
-    .contact__copy {
+    .contact__lead {
       margin-top: 1.25rem;
+      font-family: var(--font-display);
+      font-size: clamp(1.08rem, 1.5vw, 1.26rem);
+      line-height: 1.56;
+      color: var(--text-primary);
       max-width: 50ch;
-      font-size: 1.06rem;
+    }
+
+    .contact__copy {
+      margin-top: 0.9rem;
+      max-width: 50ch;
+      font-size: 1rem;
       line-height: 1.68;
       color: var(--text-secondary);
     }
@@ -93,7 +120,7 @@ import { PROFILE_DATA } from '../../data/portfolio.data';
       display: flex;
       flex-wrap: wrap;
       gap: 0.9rem;
-      margin-top: 2.25rem;
+      margin-top: 2.2rem;
       align-items: center;
     }
 
@@ -112,7 +139,6 @@ import { PROFILE_DATA } from '../../data/portfolio.data';
       font-size: 0.92rem;
       color: var(--text-secondary);
       border-bottom: 1px solid var(--line-medium);
-      transition: color 0.22s var(--ease-out), border-color 0.22s var(--ease-out);
     }
 
     .contact__link:hover {
@@ -121,6 +147,8 @@ import { PROFILE_DATA } from '../../data/portfolio.data';
     }
 
     .footer {
+      position: relative;
+      z-index: 2;
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -129,7 +157,7 @@ import { PROFILE_DATA } from '../../data/portfolio.data';
       margin-top: clamp(4rem, 8vw, 6rem);
       padding-top: 1.5rem;
       border-top: 1px solid var(--line-subtle);
-      font-size: 0.82rem;
+      font-size: 0.84rem;
       color: var(--text-muted);
     }
 

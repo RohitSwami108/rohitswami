@@ -1,284 +1,181 @@
 import { Injectable, NgZone, inject, signal } from '@angular/core';
 import * as THREE from 'three';
-import { JOURNEY_CHAPTERS } from '../data/portfolio.data';
-import { CoreMaterialMode, ProjectVisualPattern } from '../models/portfolio.models';
+import { JOURNEY_CHAPTERS, PROJECTS_DATA } from '../data/portfolio.data';
 import {
-  CapabilityDomain,
-  CapabilityFieldInstance,
-  createCapabilityField,
-} from './capability-field';
-import { ArtifactInstance, createProjectArtifact } from './project-artifacts';
+  HorizonWaypoints,
+  OrbitSkillDomain,
+  OrbitalSkillConstellation,
+  ProjectFormation,
+  buildHorizonWaypoints,
+  buildOrbitalSkills,
+  buildProjectFormations,
+} from './journey-formations';
+import { RocketRig, buildProceduralRocket } from './rocket-builder';
 
-interface RegisteredArtifactSlot {
-  id: string;
-  element: HTMLElement;
-  pattern: ProjectVisualPattern;
-  artifact: ArtifactInstance | null;
-  targetHover: number;
-  currentHover: number;
-  targetReveal: number;
-  currentReveal: number;
-}
-
-const CORE_VERTEX_SHADER = /* glsl */ `
-  uniform float uTime;
-  uniform float uScroll;
-  uniform float uGather;
-  uniform float uPulse;
-  uniform vec2 uPointer;
-
-  varying vec3 vNormalWorld;
-  varying vec3 vViewDir;
-  varying vec3 vLocalPos;
-  varying float vWave;
-
-  void main() {
-    vLocalPos = position;
-    vec3 dir = normalize(position);
-
-    // Low-cost multi-harmonic procedural surface variation
-    float w1 = sin(dir.x * 4.2 + uTime * 0.45) * cos(dir.y * 3.8 - uTime * 0.32);
-    float w2 = sin(dir.z * 5.6 - uTime * 0.28 + dir.x * 2.1);
-    float wave = (w1 * 0.65 + w2 * 0.35);
-
-    // Smoothly calm surface deformation as the core opens into clusters
-    float amp = mix(0.085, 0.04, smoothstep(0.35, 0.85, uScroll));
-    amp *= (0.45 + 0.55 * uGather);
-
-    // Pointer influence creates a gentle directional swell
-    float pointerInfluence = dot(dir.xy, uPointer) * 0.045;
-    float radiusScale = mix(0.62, 1.0, uGather) + wave * amp + pointerInfluence + uPulse * 0.03;
-
-    vec3 displaced = position * radiusScale;
-    vWave = wave;
-
-    vec4 worldPosition = modelMatrix * vec4(displaced, 1.0);
-    vNormalWorld = normalize(mat3(modelMatrix) * normal);
-    vViewDir = normalize(cameraPosition - worldPosition.xyz);
-
-    gl_Position = projectionMatrix * viewMatrix * worldPosition;
-  }
-`;
-
-const CORE_FRAGMENT_SHADER = /* glsl */ `
-  uniform float uTime;
-  uniform float uScroll;
-  uniform float uWarmAccent;
-  uniform float uSurfaceAlpha;
-  uniform vec2 uPointer;
-
-  varying vec3 vNormalWorld;
-  varying vec3 vViewDir;
-  varying vec3 vLocalPos;
-  varying float vWave;
-
-  void main() {
-    vec3 N = normalize(vNormalWorld);
-    vec3 V = normalize(vViewDir);
-
-    // Studio three-point lighting setup (cool key, deep fill, cyan rim)
-    vec3 keyDir = normalize(vec3(0.55 + uPointer.x * 0.35, 0.72 + uPointer.y * 0.25, 0.82));
-    vec3 rimDir = normalize(vec3(-0.75, 0.2, -0.5));
-    vec3 fillDir = normalize(vec3(0.0, -0.8, 0.35));
-
-    float keyLight = max(dot(N, keyDir), 0.0);
-    float spec = pow(max(dot(reflect(-keyDir, N), V), 0.0), 28.0);
-    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.7);
-    float fill = max(dot(N, fillDir), 0.0) * 0.35;
-    float rimBack = max(dot(N, rimDir), 0.0);
-
-    // Palette
-    vec3 inkNavy = vec3(0.028, 0.058, 0.135);
-    vec3 studioBlue = vec3(0.105, 0.31, 0.62);
-    vec3 coolCyan = vec3(0.36, 0.88, 1.0);
-    vec3 warmAmber = vec3(0.957, 0.635, 0.380);
-
-    // Subtle geometric surface bands (architectural contour lines)
-    float latLine = smoothstep(0.94, 0.995, abs(sin(vLocalPos.y * 13.0 + vWave * 0.9)));
-    float lonLine = smoothstep(0.95, 0.995, abs(sin(atan(vLocalPos.z, vLocalPos.x + 1e-5) * 8.0)));
-    float grid = max(latLine, lonLine) * 0.28;
-
-    vec3 color = mix(inkNavy, studioBlue, clamp(keyLight * 0.9 + fill + vWave * 0.22, 0.0, 1.0));
-    color += coolCyan * (fresnel * 0.85 + spec * 0.55 + rimBack * 0.14);
-    color += coolCyan * grid * (0.35 + fresnel * 0.65);
-
-    // Subtle restrained warm amber highlight near active milestones
-    float warmMask = fresnel * smoothstep(-0.2, 0.9, N.x + N.y * 0.4) * (0.28 + 0.72 * uWarmAccent);
-    color = mix(color, warmAmber, clamp(warmMask * 0.58, 0.0, 0.62));
-
-    // Gently fade core presence during the Work cluster phase so project cards stay crisp
-    float alpha = mix(0.84, 0.58, smoothstep(0.35, 0.62, uScroll));
-    alpha = max(alpha, fresnel * 0.92) * uSurfaceAlpha;
-
-    gl_FragColor = vec4(color, alpha);
-  }
-`;
-
-const CORE_POINTS_VERTEX_SHADER = /* glsl */ `
-  uniform float uTime;
-  uniform float uScroll;
-  uniform float uGather;
-  uniform float uPixelRatio;
-  uniform vec2 uPointer;
-
-  varying float vRim;
-
-  void main() {
-    vec3 dir = normalize(position);
-    float w1 = sin(dir.x * 4.2 + uTime * 0.45) * cos(dir.y * 3.8 - uTime * 0.32);
-    float w2 = sin(dir.z * 5.6 - uTime * 0.28 + dir.x * 2.1);
-    float wave = (w1 * 0.65 + w2 * 0.35);
-    float amp = mix(0.085, 0.04, smoothstep(0.35, 0.85, uScroll));
-    float radiusScale = mix(0.62, 1.0, uGather) + wave * amp + dot(dir.xy, uPointer) * 0.045;
-
-    vec3 displaced = position * radiusScale;
-    vec4 mvPosition = modelViewMatrix * vec4(displaced, 1.0);
-    gl_Position = projectionMatrix * mvPosition;
-    gl_PointSize = clamp(2.1 * uPixelRatio * (8.5 / max(-mvPosition.z, 1.5)), 1.5, 5.2);
-    vRim = 0.5 + 0.5 * wave;
-  }
-`;
-
-const CORE_POINTS_FRAGMENT_SHADER = /* glsl */ `
-  uniform float uPointsAlpha;
-  uniform float uWarmAccent;
-  varying float vRim;
-
-  void main() {
-    float dist = length(gl_PointCoord - vec2(0.5));
-    if (dist > 0.5) discard;
-    float soft = smoothstep(0.5, 0.08, dist);
-    vec3 cyan = vec3(0.36, 0.88, 1.0);
-    vec3 amber = vec3(0.957, 0.635, 0.380);
-    vec3 col = mix(cyan, amber, clamp(uWarmAccent * 0.55 + vRim * 0.18, 0.0, 0.72));
-    gl_FragColor = vec4(col, soft * uPointsAlpha);
-  }
-`;
-
-const ROUTE_VERT = /* glsl */ `
-  uniform float uTime;
-  uniform float uBend;
-  uniform float uPointerEnergy;
-  uniform vec2 uPointer;
+const TRAIL_RIBBON_VERT = /* glsl */ `
   varying vec2 vUv;
-
   void main() {
     vUv = uv;
-    vec3 p = position;
-    float sway = sin(uv.x * 5.0 + uTime * 0.45) * 0.08 * (0.35 + uBend * 0.65);
-    p.y += sway + uPointer.y * 0.22 * uPointerEnergy * sin(uv.x * 3.14159);
-    p.x += uPointer.x * 0.16 * uPointerEnergy * sin(uv.x * 3.14159);
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `;
 
-const ROUTE_FRAG = /* glsl */ `
+const TRAIL_RIBBON_FRAG = /* glsl */ `
   uniform float uReveal;
   uniform float uAlpha;
   uniform float uWarmMix;
   varying vec2 vUv;
 
   void main() {
-    float mask = 1.0 - smoothstep(max(0.0, uReveal - 0.08), uReveal + 0.02, vUv.x);
-    float tip = smoothstep(max(0.0, uReveal - 0.12), uReveal, vUv.x) * mask;
+    float mask = 1.0 - smoothstep(max(0.0, uReveal - 0.08), uReveal + 0.015, vUv.x);
+    float head = smoothstep(max(0.0, uReveal - 0.12), uReveal, vUv.x) * mask;
 
-    vec3 steelBlue = vec3(0.24, 0.47, 0.78);
-    vec3 softCyan = vec3(0.40, 0.83, 0.94);
-    vec3 warmCoral = vec3(0.886, 0.553, 0.341);
+    vec3 ember = vec3(0.89, 0.5, 0.29);
+    vec3 steel = vec3(0.28, 0.52, 0.82);
+    vec3 cyan  = vec3(0.42, 0.84, 0.96);
 
-    vec3 col = mix(steelBlue, softCyan, smoothstep(0.1, 0.85, vUv.x));
-    col = mix(col, warmCoral, clamp(tip * 0.95 + uWarmMix * 0.45, 0.0, 0.92));
+    vec3 col = mix(ember, steel, smoothstep(0.06, 0.44, vUv.x));
+    col = mix(col, cyan, smoothstep(0.4, 0.88, vUv.x));
+    col = mix(col, ember, clamp(head * 0.65 + uWarmMix * 0.24, 0.0, 0.85));
 
-    float fadeEnds = smoothstep(0.0, 0.06, vUv.x);
+    float fadeEnds = smoothstep(0.0, 0.03, vUv.x) * smoothstep(1.0, 0.95, vUv.x);
     gl_FragColor = vec4(col, mask * fadeEnds * uAlpha);
   }
 `;
 
-const PARTICLE_VERTEX_SHADER = /* glsl */ `
-  attribute vec3 aStartPos;
-  attribute vec3 aJourneyPos;
-  attribute vec3 aClusterPos;
-  attribute vec3 aSkillPos;
+/**
+ * Single shared BufferGeometry particle trail driven strictly by smoothed scroll progress `uScroll`.
+ * Drift stays calm and slow so nothing vibrates or jumps while scrolling.
+ */
+const PARTICLE_VERT = /* glsl */ `
+  attribute vec3 aPadPos;
+  attribute vec3 aFlightPos;
+  attribute vec3 aProjectPos;
+  attribute vec3 aOrbitPos;
+  attribute vec3 aHorizonPos;
+  attribute vec3 aSignalPos;
   attribute float aSize;
   attribute float aSeed;
   attribute float aColorMix;
 
   uniform float uTime;
-  uniform float uGather;
+  uniform float uLaunch;
   uniform float uScroll;
   uniform float uPixelRatio;
   uniform vec2 uPointer;
+  uniform vec3 uLaunchOrigin;
+  uniform vec3 uFocusOffset;
+  uniform float uCaseStudy;
 
   varying float vColorMix;
   varying float vAlpha;
 
   void main() {
-    // Stage 0: gather from wide initial cloud into compact hero core orbit
-    vec3 heroPos = mix(aStartPos, position, uGather);
+    float wFlight  = smoothstep(0.08, 0.24, uScroll);
+    float wProject = smoothstep(0.32, 0.46, uScroll);
+    float wOrbit   = smoothstep(0.58, 0.72, uScroll);
+    float wHorizon = smoothstep(0.77, 0.89, uScroll);
+    float wSignal  = smoothstep(0.90, 0.98, uScroll);
 
-    // Smooth morph targets along native scroll progress (0 -> 1)
-    float tJourney = smoothstep(0.08, 0.28, uScroll);
-    float tCluster = smoothstep(0.32, 0.54, uScroll);
-    float tSkill   = smoothstep(0.60, 0.82, uScroll);
+    // Anchor launchpad plume smoothly beneath grounded rocket
+    float padWeight = 1.0 - smoothstep(0.0, 0.18, uScroll);
+    vec3 pad = aPadPos + uLaunchOrigin * padWeight;
+    pad.y -= uLaunch * (0.28 + aSeed * 0.55) * padWeight;
 
-    vec3 target = mix(heroPos, aJourneyPos, tJourney);
-    target = mix(target, aClusterPos, tCluster);
-    target = mix(target, aSkillPos, tSkill);
+    vec3 proj = aProjectPos + uFocusOffset;
 
-    // Calm ambient breathing drift
-    float drift = 0.055;
-    target.x += sin(uTime * 0.42 + aSeed * 6.2831) * drift;
-    target.y += cos(uTime * 0.36 + aSeed * 9.13) * drift;
-    target.z += sin(uTime * 0.28 + aSeed * 4.51) * drift * 0.7;
+    vec3 target = mix(pad, aFlightPos, wFlight);
+    target = mix(target, proj, wProject);
+    target = mix(target, aOrbitPos, wOrbit);
+    target = mix(target, aHorizonPos, wHorizon);
+    target = mix(target, aSignalPos, wSignal);
 
-    // Gentle pointer parallax response
-    target.x += uPointer.x * (0.12 + aSeed * 0.16);
-    target.y += uPointer.y * (0.09 + aSeed * 0.12);
+    // When a full-viewport case study opens, gather particles smoothly around the active project sculpture
+    vec3 focusedShell = (aProjectPos * 1.18) + uFocusOffset;
+    target = mix(target, focusedShell, uCaseStudy);
 
-    vec4 mvPosition = modelViewMatrix * vec4(target, 1.0);
-    gl_Position = projectionMatrix * mvPosition;
+    // Calm slow drift (constant gentle amplitude, never spikes during scrolling)
+    float flowAmp = mix(0.055, 0.025, wSignal);
+    float tFlow = uTime * 0.26;
+    target.x += sin(target.y * 0.75 + tFlow + aSeed * 6.2831) * flowAmp;
+    target.y += cos(target.x * 0.65 - tFlow * 0.8 + aSeed * 9.4247) * flowAmp;
+    target.z += sin((target.x + target.y) * 0.5 + tFlow * 0.6 + aSeed * 4.712) * flowAmp;
 
-    float depthScale = 15.0 / max(-mvPosition.z, 1.5);
-    gl_PointSize = clamp(aSize * uPixelRatio * depthScale, 1.2, 8.5);
+    // Very subtle pointer parallax stratified by particle seed
+    target.x += uPointer.x * (0.04 + aSeed * 0.06);
+    target.y += uPointer.y * (0.03 + aSeed * 0.045);
+
+    vec4 mvPos = modelViewMatrix * vec4(target, 1.0);
+    gl_Position = projectionMatrix * mvPos;
+
+    float depthScale = 14.8 / max(-mvPos.z, 1.5);
+    gl_PointSize = clamp((aSize + uCaseStudy * 0.55) * uPixelRatio * depthScale, 1.2, 8.6);
 
     vColorMix = aColorMix;
-    float twinkle = 0.72 + 0.28 * sin(uTime * 1.15 + aSeed * 25.0);
-    vAlpha = (0.35 + 0.55 * uGather) * twinkle * smoothstep(22.0, 4.5, -mvPosition.z);
+    float twinkle = 0.86 + 0.14 * sin(uTime * 0.75 + aSeed * 21.0);
+    float baseAlpha = 0.42 + 0.34 * smoothstep(0.0, 0.4, max(uLaunch, uScroll * 2.0));
+    vAlpha = mix(baseAlpha, 0.88, uCaseStudy) * twinkle * smoothstep(26.0, 3.2, -mvPos.z);
   }
 `;
 
-const PARTICLE_FRAGMENT_SHADER = /* glsl */ `
+const PARTICLE_FRAG = /* glsl */ `
+  uniform float uBackdropDim;
+  uniform float uScroll;
   varying float vColorMix;
   varying float vAlpha;
 
   void main() {
-    float dist = length(gl_PointCoord - vec2(0.5));
-    if (dist > 0.5) discard;
+    float d = length(gl_PointCoord - vec2(0.5));
+    if (d > 0.5) discard;
+    float soft = smoothstep(0.5, 0.08, d);
 
-    float core = smoothstep(0.5, 0.08, dist);
-    vec3 coolCyan = vec3(0.36, 0.88, 1.0);
-    vec3 softBlue = vec3(0.45, 0.68, 0.98);
-    vec3 warmAmber = vec3(0.957, 0.635, 0.380);
+    vec3 steel = vec3(0.42, 0.66, 0.95);
+    vec3 cyan  = vec3(0.42, 0.84, 0.96);
+    vec3 amber = vec3(0.92, 0.58, 0.34);
 
-    vec3 base = mix(softBlue, coolCyan, smoothstep(0.0, 0.75, vColorMix));
-    vec3 col = mix(base, warmAmber, smoothstep(0.84, 1.0, vColorMix));
+    vec3 col = mix(steel, cyan, smoothstep(0.0, 0.72, vColorMix));
+    float warmMask = smoothstep(0.8, 1.0, vColorMix);
+    float warmWeight = mix(0.95, 0.68, smoothstep(0.35, 0.72, uScroll));
+    warmWeight = mix(warmWeight, 0.92, smoothstep(0.88, 1.0, uScroll));
+    col = mix(col, amber, clamp(warmMask * warmWeight, 0.0, 0.95));
 
-    gl_FragColor = vec4(col, core * vAlpha);
+    gl_FragColor = vec4(col, soft * vAlpha * uBackdropDim);
   }
 `;
 
-const NUCLEUS_FRAGMENT_SHADER = /* glsl */ `
-  uniform float uWarmAccent;
-  varying vec3 vNormal;
+const STAR_VERT = /* glsl */ `
+  attribute float aSize;
+  attribute float aSeed;
+  uniform float uPixelRatio;
+  uniform float uScroll;
+  uniform float uTime;
+  uniform vec2 uPointer;
+  varying float vAlpha;
 
   void main() {
-    float center = pow(max(vNormal.z, 0.0), 1.6);
-    vec3 cyan = vec3(0.45, 0.92, 1.0);
-    vec3 amber = vec3(0.957, 0.635, 0.38);
-    vec3 color = mix(cyan, amber, 0.16 + uWarmAccent * 0.48);
-    gl_FragColor = vec4(color * (0.6 + center * 0.85), 0.35 + center * 0.55);
+    vec3 p = position;
+    p.y -= uScroll * 1.5;
+    p.x += uPointer.x * 0.035;
+    p.y += uPointer.y * 0.025;
+    vec4 mvPos = modelViewMatrix * vec4(p, 1.0);
+    gl_Position = projectionMatrix * mvPos;
+    gl_PointSize = clamp(aSize * uPixelRatio, 1.0, 2.8);
+    float vis = mix(0.32, 0.8, smoothstep(0.06, 0.48, uScroll));
+    vAlpha = vis * (0.82 + 0.18 * sin(uTime * 0.6 + aSeed * 19.0));
   }
 `;
+
+const STAR_FRAG = /* glsl */ `
+  varying float vAlpha;
+  void main() {
+    float d = length(gl_PointCoord - vec2(0.5));
+    if (d > 0.5) discard;
+    float soft = smoothstep(0.5, 0.1, d);
+    gl_FragColor = vec4(0.88, 0.92, 0.98, soft * vAlpha);
+  }
+`;
+
+const WORLD_UP = new THREE.Vector3(0, 1, 0);
 
 @Injectable({ providedIn: 'root' })
 export class SceneService {
@@ -286,47 +183,29 @@ export class SceneService {
 
   readonly webglSupported = signal<boolean>(true);
   readonly isReducedMotion = signal<boolean>(false);
-  readonly materialMode = signal<CoreMaterialMode>('surface');
-  readonly warmStudioTint = signal<boolean>(false);
 
   private canvas: HTMLCanvasElement | null = null;
   private renderer: THREE.WebGLRenderer | null = null;
   private scene: THREE.Scene | null = null;
   private camera: THREE.PerspectiveCamera | null = null;
 
-  private rootGroup: THREE.Group | null = null;
-  private coreGroup: THREE.Group | null = null;
-  private routeGroup: THREE.Group | null = null;
-  private mainRouteMat: THREE.ShaderMaterial | null = null;
-  private branchRouteMats: THREE.ShaderMaterial[] = [];
-
-  private pointerEnergy = 0;
-
-  private coreMaterial: THREE.ShaderMaterial | null = null;
-  private coreWireMaterial: THREE.MeshBasicMaterial | null = null;
-  private corePointsMaterial: THREE.ShaderMaterial | null = null;
+  private rocketGroup: THREE.Group | null = null;
+  private rocketRig: RocketRig | null = null;
+  private flightCurve: THREE.CatmullRomCurve3 | null = null;
+  private trailRibbonMat: THREE.ShaderMaterial | null = null;
   private particleMaterial: THREE.ShaderMaterial | null = null;
-  private nucleusMaterial: THREE.ShaderMaterial | null = null;
+  private starMaterial: THREE.ShaderMaterial | null = null;
 
-  private currentSurfaceAlpha = 1;
-  private currentWireOpacity = 0.085;
-  private currentPointsAlpha = 0;
-
-  // Shared-renderer project artifact scissor slots (zero extra renderers/loops)
-  private artifactCamera: THREE.PerspectiveCamera | null = null;
-  private readonly artifactSlots = new Map<string, RegisteredArtifactSlot>();
-
-  // Shared-renderer 3D Capability Field slot (Skills section)
-  private capabilityField: CapabilityFieldInstance | null = null;
-  private capabilityElement: HTMLElement | null = null;
-  private capabilityDomain: CapabilityDomain = 'all';
-  private targetCapabilityReveal = 1;
-  private currentCapabilityReveal = 1;
-
-  // Section-driven backdrop dim so text-heavy sections stay calm & high-contrast
-  private targetBackdropDim = 1;
-  private currentBackdropDim = 1;
-  private lastDelta = 0.016;
+  private careerMarkers: {
+    mesh: THREE.Mesh;
+    mat: THREE.MeshBasicMaterial;
+    haloMat: THREE.MeshBasicMaterial;
+    halo: THREE.Mesh;
+    index: number;
+  }[] = [];
+  private projectFormations: ProjectFormation[] = [];
+  private orbitalSkills: OrbitalSkillConstellation | null = null;
+  private horizonWaypoints: HorizonWaypoints | null = null;
 
   private geometries: THREE.BufferGeometry[] = [];
   private materials: THREE.Material[] = [];
@@ -335,23 +214,42 @@ export class SceneService {
   private lastTimestamp = 0;
   private elapsedTime = 0;
 
-  // Target vs smoothed state (reused primitives, zero per-frame allocations)
+  // Single source of truth: scroll progress target -> time-damped displayed progress
   private targetScroll = 0;
-  private currentScroll = 0;
-  private targetGather = 0;
-  private currentGather = 0;
-  private targetWarmAccent = 0;
-  private currentWarmAccent = 0;
-  private activeChapterIdx = 2; // Quadlabs / current by default
+  private displayScroll = 0;
+  private targetLaunch = 0;
+  private displayLaunch = 0;
+
+  private activeChapterIdx = 0;
+  private activeProjectIdx = 0;
+  private caseStudyBlend = 0;
+  private caseStudyProjectIdx = -1;
+  private skillDomain: OrbitSkillDomain = 'all';
+
+  private isDesktop = true;
+  private currentCamOffsetX = 0;
+  private currentRocketScale = 0.96;
 
   private readonly targetPointer = new THREE.Vector2(0, 0);
-  private readonly currentPointer = new THREE.Vector2(0, 0);
-  private readonly tempVec = new THREE.Vector3();
+  private readonly displayPointer = new THREE.Vector2(0, 0);
+  private readonly targetFocusOffset = new THREE.Vector3(1.85, 0.25, -0.35);
+  private readonly displayFocusOffset = new THREE.Vector3(1.85, 0.25, -0.35);
+  private readonly lookTarget = new THREE.Vector3(0, 0, 0);
+
+  // Reusable math temporaries (zero per-frame allocations)
+  private readonly tempPos = new THREE.Vector3();
+  private readonly tempTangent = new THREE.Vector3();
+  private readonly uprightQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -0.1));
+  private readonly tangentQuat = new THREE.Quaternion();
+  private readonly targetQuat = new THREE.Quaternion();
+  private readonly currentQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -0.1));
+  private readonly tempAxis = new THREE.Vector3(0, 0, 1);
 
   private isTabHidden = false;
   private isOffscreen = false;
   private resizeHandler: (() => void) | null = null;
   private pointerMoveHandler: ((e: PointerEvent) => void) | null = null;
+  private pointerLeaveHandler: (() => void) | null = null;
   private visibilityHandler: (() => void) | null = null;
   private intersectionObserver: IntersectionObserver | null = null;
   private motionMediaQuery: MediaQueryList | null = null;
@@ -364,6 +262,7 @@ export class SceneService {
     if (this.initialized) return;
     this.canvas = canvas;
 
+    this.isDesktop = window.innerWidth >= 960;
     this.isSmallDevice = window.innerWidth < 768 || (navigator.hardwareConcurrency ?? 4) <= 4;
     this.motionMediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
     this.isReducedMotion.set(this.motionMediaQuery.matches);
@@ -379,8 +278,8 @@ export class SceneService {
       this.bindEvents();
       this.initialized = true;
 
-      // Render first frame immediately
-      this.updateSceneTransforms(0.016);
+      // Snap initial pose once before starting loop
+      this.applySceneState(0, true);
       this.renderOnce();
 
       if (!this.isReducedMotion()) {
@@ -392,162 +291,59 @@ export class SceneService {
     }
   }
 
+  /** Called only by the single master ScrollTrigger timeline */
   setScrollProgress(progress: number): void {
-    this.targetScroll = Math.max(0, Math.min(1, progress));
-    if (this.isReducedMotion()) {
-      this.currentScroll = this.targetScroll;
-      this.currentGather = 1;
-      this.updateSceneTransforms(0);
+    this.targetScroll = THREE.MathUtils.clamp(progress, 0, 1);
+    if (this.isReducedMotion() && this.initialized) {
+      this.displayScroll = this.targetScroll;
+      this.displayLaunch = 1;
+      this.applySceneState(0, true);
       this.renderOnce();
     }
   }
 
-  setGatherProgress(value: number): void {
-    this.targetGather = Math.max(0, Math.min(1, value));
-    if (this.isReducedMotion()) {
-      this.currentGather = 1;
-      this.updateSceneTransforms(0);
+  /** Optional subtle ignition burst on the Launchpad button */
+  setLaunchProgress(value: number): void {
+    this.targetLaunch = THREE.MathUtils.clamp(value, 0, 1);
+    if (this.isReducedMotion() && this.initialized) {
+      this.displayLaunch = 1;
+      this.applySceneState(0, true);
       this.renderOnce();
     }
   }
 
   setActiveChapter(index: number): void {
     this.activeChapterIdx = Math.max(0, Math.min(JOURNEY_CHAPTERS.length - 1, index));
-    this.targetWarmAccent = 0.85;
-    if (this.isReducedMotion()) {
-      this.currentWarmAccent = this.targetWarmAccent;
-      this.updateSceneTransforms(0);
-      this.renderOnce();
-    }
-  }
-
-  setWarmAccent(value: number): void {
-    this.targetWarmAccent = Math.max(0, Math.min(1, value));
-  }
-
-  setMaterialMode(mode: CoreMaterialMode): void {
-    this.materialMode.set(mode);
-    if (this.isReducedMotion()) {
-      this.updateSceneTransforms(0);
-      this.renderOnce();
-    }
-  }
-
-  setWarmStudioTint(enabled: boolean): void {
-    this.warmStudioTint.set(enabled);
-    if (this.isReducedMotion()) {
-      this.updateSceneTransforms(0);
-      this.renderOnce();
-    }
-  }
-
-  resetLab(): void {
-    this.materialMode.set('surface');
-    this.warmStudioTint.set(false);
-    if (this.isReducedMotion()) {
-      this.updateSceneTransforms(0);
-      this.renderOnce();
-    }
-  }
-
-  /**
-   * Register a DOM element whose bounding box receives a live procedural 3D
-   * project artifact rendered through the single shared WebGLRenderer via scissor/viewport.
-   */
-  registerProjectArtifact(id: string, element: HTMLElement, pattern: ProjectVisualPattern): void {
-    const existing = this.artifactSlots.get(id);
-    if (existing) {
-      existing.element = element;
-      return;
-    }
-
-    const slot: RegisteredArtifactSlot = {
-      id,
-      element,
-      pattern,
-      artifact: null,
-      targetHover: 0,
-      currentHover: 0,
-      targetReveal: this.isReducedMotion() ? 1 : 0.35,
-      currentReveal: this.isReducedMotion() ? 1 : 0.35,
-    };
-
-    if (this.initialized && this.webglSupported()) {
-      const dpr = this.renderer?.getPixelRatio() ?? 1;
-      slot.artifact = createProjectArtifact(pattern, this.isSmallDevice, dpr);
-    }
-
-    this.artifactSlots.set(id, slot);
     if (this.isReducedMotion() && this.initialized) {
+      this.applySceneState(0, true);
       this.renderOnce();
     }
   }
 
-  unregisterProjectArtifact(id: string): void {
-    const slot = this.artifactSlots.get(id);
-    if (!slot) return;
-    slot.artifact?.dispose();
-    this.artifactSlots.delete(id);
-  }
-
-  setProjectArtifactHover(id: string, hovered: boolean): void {
-    const slot = this.artifactSlots.get(id);
-    if (!slot) return;
-    slot.targetHover = hovered ? 1 : 0;
+  setActiveProjectIndex(index: number): void {
+    this.activeProjectIdx = Math.max(0, Math.min(PROJECTS_DATA.length - 1, index));
     if (this.isReducedMotion() && this.initialized) {
-      slot.currentHover = slot.targetHover;
+      this.applySceneState(0, true);
       this.renderOnce();
     }
   }
 
-  setProjectArtifactReveal(id: string, reveal: number): void {
-    const slot = this.artifactSlots.get(id);
-    if (!slot) return;
-    slot.targetReveal = Math.max(0, Math.min(1, reveal));
+  setSkillDomain(domain: OrbitSkillDomain): void {
+    this.skillDomain = domain;
     if (this.isReducedMotion() && this.initialized) {
-      slot.currentReveal = slot.targetReveal;
+      this.applySceneState(0, true);
       this.renderOnce();
     }
   }
 
-  /** Drive the background core intensity directly from the active DOM section */
-  setBackdropIntensity(intensity: number): void {
-    this.targetBackdropDim = Math.max(0, Math.min(1, intensity));
-    if (this.isReducedMotion() && this.initialized) {
-      this.currentBackdropDim = this.targetBackdropDim;
-      this.updateSceneTransforms(0);
-      this.renderOnce();
-    }
-  }
-
-  registerCapabilityField(element: HTMLElement): void {
-    this.capabilityElement = element;
-    if (this.initialized && this.webglSupported() && !this.capabilityField) {
-      const dpr = this.renderer?.getPixelRatio() ?? 1;
-      this.capabilityField = createCapabilityField(this.isSmallDevice, dpr);
+  /** Smoothly transitions the shared particle trail & 3D scene into a full-viewport case study */
+  setCaseStudyBlend(blend: number, projectIndex = this.caseStudyProjectIdx): void {
+    this.caseStudyBlend = THREE.MathUtils.clamp(blend, 0, 1);
+    if (projectIndex >= 0 && projectIndex < PROJECTS_DATA.length) {
+      this.caseStudyProjectIdx = projectIndex;
     }
     if (this.isReducedMotion() && this.initialized) {
-      this.renderOnce();
-    }
-  }
-
-  unregisterCapabilityField(): void {
-    this.capabilityField?.dispose();
-    this.capabilityField = null;
-    this.capabilityElement = null;
-  }
-
-  setCapabilityDomain(domain: CapabilityDomain): void {
-    this.capabilityDomain = domain;
-    if (this.isReducedMotion() && this.initialized) {
-      this.renderOnce();
-    }
-  }
-
-  setCapabilityReveal(reveal: number): void {
-    this.targetCapabilityReveal = Math.max(0, Math.min(1, reveal));
-    if (this.isReducedMotion() && this.initialized) {
-      this.currentCapabilityReveal = this.targetCapabilityReveal;
+      this.applySceneState(0, true);
       this.renderOnce();
     }
   }
@@ -567,7 +363,6 @@ export class SceneService {
   private setupRenderer(canvas: HTMLCanvasElement): void {
     const dprCap = this.isSmallDevice ? 1.25 : 1.75;
     const dpr = Math.min(window.devicePixelRatio || 1, dprCap);
-
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: !this.isSmallDevice,
@@ -579,294 +374,280 @@ export class SceneService {
     this.renderer.setClearColor(0x000000, 0);
   }
 
+  /**
+   * Builds ONE continuous arc-length parameterized CatmullRomCurve3 connecting:
+   * Launchpad -> Career Flight Path -> Project Constellation Sweep -> Smooth Orbit Arc -> Horizon -> Distant Contact Light
+   */
+  private buildFlightCurve(isDesktop: boolean): THREE.CatmullRomCurve3 {
+    const sx = isDesktop ? 1.0 : 0.44;
+    return new THREE.CatmullRomCurve3(
+      [
+        new THREE.Vector3(2.15 * sx, -0.35, 0.0),    // 0.00 Launchpad
+        new THREE.Vector3(2.05 * sx, 0.35, 0.05),    // 0.14 Lift-off
+        new THREE.Vector3(2.45 * sx, 1.35, -0.35),   // 0.28 Career climb
+        new THREE.Vector3(1.85 * sx, 2.15, -1.0),    // 0.44 Project sweep entry
+        new THREE.Vector3(-1.45 * sx, 2.25, -1.65),  // 0.60 Upper constellation arc
+        new THREE.Vector3(-3.05 * sx, 1.15, -1.85),  // 0.72 Orbit left curve
+        new THREE.Vector3(-0.65 * sx, 1.85, -2.6),   // 0.84 Further horizon sweep
+        new THREE.Vector3(2.45 * sx, 1.55, -5.0),    // 1.00 Quiet distant ember at Contact
+      ],
+      false,
+      'centripetal',
+      0.5
+    );
+  }
+
   private setupScene(): void {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(
-      42,
+      40,
       window.innerWidth / Math.max(window.innerHeight, 1),
       0.1,
       60
     );
-    this.camera.position.set(0, 0.1, 7.6);
+    this.camera.position.set(0, 0.15, 8.2);
 
-    // Lightweight reusable camera for scissor-rendered project artifact slots
-    this.artifactCamera = new THREE.PerspectiveCamera(38, 1.2, 0.1, 30);
-    this.artifactCamera.position.set(0, 0.15, 5.15);
-    this.artifactCamera.lookAt(0, 0, 0);
-
-    this.rootGroup = new THREE.Group();
-    this.scene.add(this.rootGroup);
-
-    this.buildCore();
-    this.buildEvolvingRoute();
-    this.buildParticleField();
-
-    // Instantiate artifacts for any slots registered before WebGL init finished
     const dpr = this.renderer?.getPixelRatio() ?? 1;
-    this.artifactSlots.forEach((slot) => {
-      if (!slot.artifact) {
-        slot.artifact = createProjectArtifact(slot.pattern, this.isSmallDevice, dpr);
-      }
-    });
-    if (this.capabilityElement && !this.capabilityField) {
-      this.capabilityField = createCapabilityField(this.isSmallDevice, dpr);
-    }
-  }
 
-  private buildCore(): void {
-    this.coreGroup = new THREE.Group();
-    this.rootGroup!.add(this.coreGroup);
+    this.flightCurve = this.buildFlightCurve(this.isDesktop);
 
-    // Outer procedural shader shell
-    const detail = this.isSmallDevice ? 3 : 4;
-    const coreGeo = new THREE.IcosahedronGeometry(1.18, detail);
-    this.geometries.push(coreGeo);
+    // 1. Procedural rocket + exhaust + grounded launchpad glow
+    this.rocketGroup = new THREE.Group();
+    this.scene.add(this.rocketGroup);
+    this.rocketRig = buildProceduralRocket(this.isSmallDevice);
+    this.rocketGroup.add(this.rocketRig.group);
+    this.rocketGroup.add(this.rocketRig.launchpadGroup);
 
-    this.coreMaterial = new THREE.ShaderMaterial({
-      vertexShader: CORE_VERTEX_SHADER,
-      fragmentShader: CORE_FRAGMENT_SHADER,
+    // 2. Ribbon geometry sharing the EXACT SAME continuous flight curve
+    const ribbonGeo = new THREE.TubeGeometry(this.flightCurve, 128, 0.017, 8, false);
+    this.geometries.push(ribbonGeo);
+
+    this.trailRibbonMat = new THREE.ShaderMaterial({
+      vertexShader: TRAIL_RIBBON_VERT,
+      fragmentShader: TRAIL_RIBBON_FRAG,
       transparent: true,
       depthWrite: false,
       uniforms: {
-        uTime: { value: 0 },
-        uScroll: { value: 0 },
-        uGather: { value: this.isReducedMotion() ? 1 : 0 },
-        uPulse: { value: 0 },
-        uWarmAccent: { value: 0 },
-        uSurfaceAlpha: { value: 1 },
-        uPointer: { value: new THREE.Vector2(0, 0) },
+        uReveal: { value: this.isReducedMotion() ? 1 : 0.08 },
+        uAlpha: { value: 0.62 },
+        uWarmMix: { value: 0.28 },
       },
     });
-    this.materials.push(this.coreMaterial);
+    this.materials.push(this.trailRibbonMat);
+    this.scene.add(new THREE.Mesh(ribbonGeo, this.trailRibbonMat));
 
-    const coreMesh = new THREE.Mesh(coreGeo, this.coreMaterial);
-    this.coreGroup.add(coreMesh);
+    // Career milestones sampled cleanly right off the same curve
+    const markerGeo = new THREE.OctahedronGeometry(0.14, 0);
+    const haloGeo = new THREE.TorusGeometry(0.28, 0.014, 8, 32);
+    this.geometries.push(markerGeo, haloGeo);
 
-    // Subtle architectural wireframe meridian overlay (promoted in Wireframe lab mode)
-    const wireGeo = new THREE.IcosahedronGeometry(1.26, 2);
-    this.geometries.push(wireGeo);
-    this.coreWireMaterial = new THREE.MeshBasicMaterial({
-      color: 0x5ce1ff,
-      wireframe: true,
-      transparent: true,
-      opacity: 0.085,
-      depthWrite: false,
-    });
-    this.materials.push(this.coreWireMaterial);
-    const wireMesh = new THREE.Mesh(wireGeo, this.coreWireMaterial);
-    this.coreGroup.add(wireMesh);
-
-    // Vertex point layer reusing the EXACT same coreGeo BufferGeometry (promoted in Points lab mode)
-    const dpr = this.renderer?.getPixelRatio() ?? 1;
-    this.corePointsMaterial = new THREE.ShaderMaterial({
-      vertexShader: CORE_POINTS_VERTEX_SHADER,
-      fragmentShader: CORE_POINTS_FRAGMENT_SHADER,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      uniforms: {
-        uTime: { value: 0 },
-        uScroll: { value: 0 },
-        uGather: { value: this.isReducedMotion() ? 1 : 0 },
-        uPixelRatio: { value: dpr },
-        uPointsAlpha: { value: 0 },
-        uWarmAccent: { value: 0 },
-        uPointer: { value: new THREE.Vector2(0, 0) },
-      },
-    });
-    this.materials.push(this.corePointsMaterial);
-    const corePoints = new THREE.Points(coreGeo, this.corePointsMaterial);
-    this.coreGroup.add(corePoints);
-  }
-
-  /**
-   * Single meaningful 3D thread: one sweeping route that begins as a clean path
-   * and progressively unfolds into branching interface, API, and data filaments.
-   */
-  private buildEvolvingRoute(): void {
-    this.routeGroup = new THREE.Group();
-    this.rootGroup!.add(this.routeGroup);
-
-    const mainCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-4.4, -1.65, -0.5),
-      new THREE.Vector3(-2.1, -0.85, 0.25),
-      new THREE.Vector3(-0.35, 0.05, 0.55),
-      new THREE.Vector3(1.55, 0.62, 0.2),
-      new THREE.Vector3(3.45, 1.38, -0.35),
-      new THREE.Vector3(4.8, 1.65, -0.6),
-    ]);
-
-    const mainGeo = new THREE.TubeGeometry(mainCurve, 96, 0.022, 8, false);
-    this.geometries.push(mainGeo);
-
-    this.mainRouteMat = new THREE.ShaderMaterial({
-      vertexShader: ROUTE_VERT,
-      fragmentShader: ROUTE_FRAG,
-      transparent: true,
-      depthWrite: false,
-      uniforms: {
-        uTime: { value: 0 },
-        uBend: { value: 0.4 },
-        uPointerEnergy: { value: 0 },
-        uPointer: { value: new THREE.Vector2(0, 0) },
-        uReveal: { value: this.isReducedMotion() ? 1 : 0.62 },
-        uAlpha: { value: 0.78 },
-        uWarmMix: { value: 0.15 },
-      },
-    });
-    this.materials.push(this.mainRouteMat);
-    this.routeGroup.add(new THREE.Mesh(mainGeo, this.mainRouteMat));
-
-    // 3 quiet branching filaments emerging off the main route (UI → API → Data)
-    const branches = [
-      new THREE.CatmullRomCurve3([
-        new THREE.Vector3(-0.35, 0.05, 0.55),
-        new THREE.Vector3(0.45, 1.15, 0.4),
-        new THREE.Vector3(1.85, 1.75, -0.1),
-      ]),
-      new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0.55, 0.3, 0.38),
-        new THREE.Vector3(1.75, -0.45, 0.32),
-        new THREE.Vector3(3.3, -0.95, -0.15),
-      ]),
-      new THREE.CatmullRomCurve3([
-        new THREE.Vector3(1.55, 0.62, 0.2),
-        new THREE.Vector3(2.85, 0.12, -0.12),
-        new THREE.Vector3(4.35, -0.25, -0.45),
-      ]),
-    ];
-
-    branches.forEach((curve) => {
-      const bGeo = new THREE.TubeGeometry(curve, 54, 0.011, 6, false);
-      this.geometries.push(bGeo);
-      const bMat = new THREE.ShaderMaterial({
-        vertexShader: ROUTE_VERT,
-        fragmentShader: ROUTE_FRAG,
+    const chapterTs = [0.11, 0.2, 0.29];
+    chapterTs.forEach((t, index) => {
+      const pos = this.flightCurve!.getPointAt(t);
+      const mat = new THREE.MeshBasicMaterial({
+        color: index === 0 ? 0xe28d57 : 0x67d5f0,
         transparent: true,
+        opacity: 0,
         depthWrite: false,
-        uniforms: {
-          uTime: { value: 0 },
-          uBend: { value: 0.3 },
-          uPointerEnergy: { value: 0 },
-          uPointer: { value: new THREE.Vector2(0, 0) },
-          uReveal: { value: 0 },
-          uAlpha: { value: 0.48 },
-          uWarmMix: { value: 0.22 },
-        },
       });
-      this.materials.push(bMat);
-      this.branchRouteMats.push(bMat);
-      this.routeGroup!.add(new THREE.Mesh(bGeo, bMat));
+      const haloMat = new THREE.MeshBasicMaterial({
+        color: 0xe28d57,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      });
+      this.materials.push(mat, haloMat);
+
+      const mesh = new THREE.Mesh(markerGeo, mat);
+      mesh.position.copy(pos);
+      this.scene!.add(mesh);
+
+      const halo = new THREE.Mesh(haloGeo, haloMat);
+      halo.position.copy(pos);
+      this.scene!.add(halo);
+
+      this.careerMarkers.push({ mesh, mat, haloMat, halo, index });
     });
+
+    // 3. Shared vector-field particle trail
+    this.buildParticleTrail(dpr);
+
+    // 4. Native 3D project destination sculptures in open space
+    this.projectFormations = buildProjectFormations(this.geometries, this.materials);
+    this.projectFormations.forEach((pf) => {
+      pf.group.visible = false;
+      this.scene!.add(pf.group);
+    });
+
+    // 5. Native 3D orbital skills constellation
+    this.orbitalSkills = buildOrbitalSkills(this.geometries, this.materials);
+    this.orbitalSkills.group.visible = false;
+    this.scene.add(this.orbitalSkills.group);
+
+    // 6. Calm horizon learning waypoints
+    this.horizonWaypoints = buildHorizonWaypoints(this.geometries, this.materials);
+    this.horizonWaypoints.group.visible = false;
+    this.scene.add(this.horizonWaypoints.group);
+
+    // 7. Sparse deep-space stars
+    this.buildStarfield(dpr);
   }
 
-  private buildParticleField(): void {
-    const count = this.isSmallDevice ? 110 : 220;
+  private buildParticleTrail(dpr: number): void {
+    const count = this.isSmallDevice ? 180 : 340;
 
-    const corePositions = new Float32Array(count * 3);
-    const startPositions = new Float32Array(count * 3);
-    const journeyPositions = new Float32Array(count * 3);
-    const clusterPositions = new Float32Array(count * 3);
-    const skillPositions = new Float32Array(count * 3);
+    const padPos = new Float32Array(count * 3);
+    const flightPos = new Float32Array(count * 3);
+    const projectPos = new Float32Array(count * 3);
+    const orbitPos = new Float32Array(count * 3);
+    const horizonPos = new Float32Array(count * 3);
+    const signalPos = new Float32Array(count * 3);
     const sizes = new Float32Array(count);
     const seeds = new Float32Array(count);
     const colorMix = new Float32Array(count);
 
-    // 4 organized cluster centers matching Selected Work projects
-    const clusterCenters = [
-      new THREE.Vector3(-2.85, 1.1, -0.4),
-      new THREE.Vector3(2.8, 0.95, -0.2),
-      new THREE.Vector3(-2.45, -1.35, 0.35),
-      new THREE.Vector3(2.65, -1.25, 0.15),
-    ];
-
-    // Deterministic pseudo-random helper so layout feels intentional every load
-    let seedState = 133742;
+    let seedState = 202612;
     const rand = (): number => {
       seedState = (seedState * 16807) % 2147483647;
       return (seedState - 1) / 2147483646;
     };
 
+    const samplePt = new THREE.Vector3();
+
     for (let i = 0; i < count; i++) {
       const i3 = i * 3;
-      const u = rand();
-      const v = rand();
-      const theta = u * Math.PI * 2;
-      const phi = Math.acos(2 * v - 1);
+      const t = i / count;
+      const theta = rand() * Math.PI * 2;
+      const phi = Math.acos(2 * rand() - 1);
 
-      // 1. Compact hero orbital shell
-      const rCore = 1.65 + Math.pow(rand(), 0.7) * 2.1;
-      corePositions[i3] = rCore * Math.sin(phi) * Math.cos(theta);
-      corePositions[i3 + 1] = rCore * Math.sin(phi) * Math.sin(theta) * 0.78;
-      corePositions[i3 + 2] = rCore * Math.cos(phi) * 0.85;
+      // 1. Launchpad plume
+      if (rand() < 0.6) {
+        const drop = rand() * 2.4;
+        const spread = (0.12 + drop * 0.34) * (0.45 + rand() * 0.65);
+        padPos[i3] = Math.cos(theta) * spread;
+        padPos[i3 + 1] = -1.35 - drop;
+        padPos[i3 + 2] = Math.sin(theta) * spread * 0.85;
+      } else {
+        const r = 2.0 + rand() * 3.8;
+        padPos[i3] = Math.cos(theta) * r;
+        padPos[i3 + 1] = (rand() - 0.3) * 4.4;
+        padPos[i3 + 2] = -0.5 - rand() * 3.5;
+      }
 
-      // 2. Initial dispersed field (before gather)
-      const rStart = 4.6 + rand() * 5.2;
-      startPositions[i3] = rStart * Math.sin(phi) * Math.cos(theta) * 1.25;
-      startPositions[i3 + 1] = rStart * Math.sin(phi) * Math.sin(theta) * 0.85;
-      startPositions[i3 + 2] = (rand() - 0.5) * 6.0;
+      // 2. Career flight trail distributed right along the actual continuous rocket curve
+      const ct = THREE.MathUtils.clamp(t * 0.38, 0, 1);
+      this.flightCurve!.getPointAt(ct, samplePt);
+      flightPos[i3] = samplePt.x + (rand() - 0.5) * 0.58;
+      flightPos[i3 + 1] = samplePt.y + (rand() - 0.5) * 0.42;
+      flightPos[i3 + 2] = samplePt.z + (rand() - 0.5) * 0.68;
 
-      // 3. Journey constellation field (spread along horizontal progression ribbon)
-      const ribbonX = (rand() - 0.5) * 8.4;
-      const ribbonY = Math.sin(ribbonX * 0.72) * 0.85 + (rand() - 0.5) * 2.1;
-      const ribbonZ = (rand() - 0.5) * 2.6;
-      journeyPositions[i3] = ribbonX;
-      journeyPositions[i3 + 1] = ribbonY;
-      journeyPositions[i3 + 2] = ribbonZ;
+      // 3. Project destination halo (shifted smoothly with uFocusOffset)
+      const pr = 0.55 + Math.pow(rand(), 0.7) * 1.85;
+      projectPos[i3] = Math.sin(phi) * Math.cos(theta) * pr;
+      projectPos[i3 + 1] = Math.sin(phi) * Math.sin(theta) * pr * 0.76;
+      projectPos[i3 + 2] = Math.cos(phi) * pr * 0.65;
 
-      // 4. Work section: 4 organized project clusters
-      const cIdx = i % clusterCenters.length;
-      const center = clusterCenters[cIdx];
-      const cr = 0.25 + Math.pow(rand(), 0.65) * 0.92;
-      clusterPositions[i3] = center.x + cr * Math.sin(phi) * Math.cos(theta);
-      clusterPositions[i3 + 1] = center.y + cr * Math.sin(phi) * Math.sin(theta);
-      clusterPositions[i3 + 2] = center.z + cr * Math.cos(phi) * 0.7;
-
-      // 5. Skills & ending: structured concentric lattice rings
+      // 4. Orbital Skills rings
       const layer = i % 3;
-      const ringRadius = layer === 0 ? 2.1 : layer === 1 ? 3.25 : 4.4;
-      const ringAngle = (i / count) * Math.PI * 2 * (layer + 3) + rand() * 0.14;
-      skillPositions[i3] = Math.cos(ringAngle) * ringRadius;
-      skillPositions[i3 + 1] = Math.sin(ringAngle) * ringRadius * 0.42 + (layer - 1) * 0.78;
-      skillPositions[i3 + 2] = Math.sin(ringAngle * 2.0) * 0.55 - 0.6;
+      const ringR = layer === 0 ? 2.5 : layer === 1 ? 3.55 : 4.5;
+      const ang = t * Math.PI * 2 * (layer + 2.5) + rand() * 0.15;
+      orbitPos[i3] = Math.cos(ang) * ringR;
+      orbitPos[i3 + 1] = Math.sin(ang) * ringR * 0.38 + (layer - 1) * 0.55;
+      orbitPos[i3 + 2] = Math.sin(ang * 2.0) * 0.45 - 0.8;
 
-      // Occasional larger warm milestone points
-      const isMilestone = rand() > 0.91;
-      sizes[i] = isMilestone ? 2.4 + rand() * 1.4 : 0.9 + rand() * 1.5;
+      // 5. Further horizon arc
+      const hx = (t - 0.5) * 8.4;
+      const hy = -1.0 + Math.sin(t * Math.PI * 0.78) * 2.0 + (rand() - 0.5) * 0.62;
+      horizonPos[i3] = hx;
+      horizonPos[i3 + 1] = hy;
+      horizonPos[i3 + 2] = -0.6 - rand() * 1.8;
+
+      // 6. Quiet closing signal arc
+      const sx = (t - 0.5) * 10.5;
+      const sy = -1.5 + Math.sin(t * Math.PI) * 1.45 + (rand() - 0.5) * 0.48;
+      signalPos[i3] = sx;
+      signalPos[i3 + 1] = sy;
+      signalPos[i3 + 2] = -1.2 - rand() * 2.2;
+
+      const isMilestone = rand() > 0.82;
+      sizes[i] = isMilestone ? 2.4 + rand() * 1.3 : 0.9 + rand() * 1.3;
       seeds[i] = rand();
-      colorMix[i] = isMilestone ? 0.88 + rand() * 0.12 : rand() * 0.72;
+      colorMix[i] = isMilestone ? 0.82 + rand() * 0.18 : rand() * 0.74;
     }
 
-    const particleGeo = new THREE.BufferGeometry();
-    particleGeo.setAttribute('position', new THREE.BufferAttribute(corePositions, 3));
-    particleGeo.setAttribute('aStartPos', new THREE.BufferAttribute(startPositions, 3));
-    particleGeo.setAttribute('aJourneyPos', new THREE.BufferAttribute(journeyPositions, 3));
-    particleGeo.setAttribute('aClusterPos', new THREE.BufferAttribute(clusterPositions, 3));
-    particleGeo.setAttribute('aSkillPos', new THREE.BufferAttribute(skillPositions, 3));
-    particleGeo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
-    particleGeo.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 1));
-    particleGeo.setAttribute('aColorMix', new THREE.BufferAttribute(colorMix, 1));
-    this.geometries.push(particleGeo);
+    const pGeo = new THREE.BufferGeometry();
+    pGeo.setAttribute('position', new THREE.BufferAttribute(padPos, 3));
+    pGeo.setAttribute('aPadPos', new THREE.BufferAttribute(padPos, 3));
+    pGeo.setAttribute('aFlightPos', new THREE.BufferAttribute(flightPos, 3));
+    pGeo.setAttribute('aProjectPos', new THREE.BufferAttribute(projectPos, 3));
+    pGeo.setAttribute('aOrbitPos', new THREE.BufferAttribute(orbitPos, 3));
+    pGeo.setAttribute('aHorizonPos', new THREE.BufferAttribute(horizonPos, 3));
+    pGeo.setAttribute('aSignalPos', new THREE.BufferAttribute(signalPos, 3));
+    pGeo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+    pGeo.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 1));
+    pGeo.setAttribute('aColorMix', new THREE.BufferAttribute(colorMix, 1));
+    this.geometries.push(pGeo);
 
-    const dpr = this.renderer?.getPixelRatio() ?? 1;
+    const launchOrigin = this.flightCurve!.getPointAt(0);
     this.particleMaterial = new THREE.ShaderMaterial({
-      vertexShader: PARTICLE_VERTEX_SHADER,
-      fragmentShader: PARTICLE_FRAGMENT_SHADER,
+      vertexShader: PARTICLE_VERT,
+      fragmentShader: PARTICLE_FRAG,
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       uniforms: {
         uTime: { value: 0 },
-        uGather: { value: this.isReducedMotion() ? 1 : 0 },
+        uLaunch: { value: this.isReducedMotion() ? 1 : 0 },
         uScroll: { value: 0 },
         uPixelRatio: { value: dpr },
+        uBackdropDim: { value: 1 },
         uPointer: { value: new THREE.Vector2(0, 0) },
+        uLaunchOrigin: { value: launchOrigin.clone() },
+        uFocusOffset: { value: this.displayFocusOffset.clone() },
+        uCaseStudy: { value: 0 },
       },
     });
     this.materials.push(this.particleMaterial);
+    this.scene!.add(new THREE.Points(pGeo, this.particleMaterial));
+  }
 
-    const points = new THREE.Points(particleGeo, this.particleMaterial);
-    this.rootGroup!.add(points);
+  private buildStarfield(dpr: number): void {
+    const count = this.isSmallDevice ? 65 : 140;
+    const pos = new Float32Array(count * 3);
+    const sizes = new Float32Array(count);
+    const seeds = new Float32Array(count);
+    let s = 4401;
+    const rand = () => {
+      s = (s * 16807) % 2147483647;
+      return (s - 1) / 2147483646;
+    };
+    for (let i = 0; i < count; i++) {
+      pos[i * 3] = (rand() - 0.5) * 20;
+      pos[i * 3 + 1] = (rand() - 0.35) * 14;
+      pos[i * 3 + 2] = -6 - rand() * 8;
+      sizes[i] = 0.85 + rand() * 1.45;
+      seeds[i] = rand();
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+    geo.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 1));
+    this.geometries.push(geo);
+
+    this.starMaterial = new THREE.ShaderMaterial({
+      vertexShader: STAR_VERT,
+      fragmentShader: STAR_FRAG,
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        uPixelRatio: { value: dpr },
+        uScroll: { value: 0 },
+        uTime: { value: 0 },
+        uPointer: { value: new THREE.Vector2(0, 0) },
+      },
+    });
+    this.materials.push(this.starMaterial);
+    this.scene!.add(new THREE.Points(geo, this.starMaterial));
   }
 
   private bindEvents(): void {
@@ -877,9 +658,13 @@ export class SceneService {
       if (this.isReducedMotion()) return;
       this.targetPointer.x = (e.clientX / Math.max(window.innerWidth, 1)) * 2 - 1;
       this.targetPointer.y = -(e.clientY / Math.max(window.innerHeight, 1)) * 2 + 1;
-      this.pointerEnergy = 1;
     };
     window.addEventListener('pointermove', this.pointerMoveHandler, { passive: true });
+
+    this.pointerLeaveHandler = () => {
+      this.targetPointer.set(0, 0);
+    };
+    document.addEventListener('pointerleave', this.pointerLeaveHandler);
 
     this.visibilityHandler = () => {
       this.isTabHidden = document.hidden;
@@ -894,8 +679,7 @@ export class SceneService {
 
     if (this.canvas && 'IntersectionObserver' in window) {
       this.intersectionObserver = new IntersectionObserver((entries) => {
-        const entry = entries[0];
-        this.isOffscreen = !entry?.isIntersecting;
+        this.isOffscreen = !entries[0]?.isIntersecting;
         if (this.isOffscreen) {
           this.stopLoop();
         } else if (!this.isReducedMotion() && !this.isTabHidden) {
@@ -911,10 +695,11 @@ export class SceneService {
         this.isReducedMotion.set(e.matches);
         if (e.matches) {
           this.stopLoop();
-          this.currentGather = 1;
-          this.currentScroll = this.targetScroll;
-          this.currentPointer.set(0, 0);
-          this.updateSceneTransforms(0);
+          this.displayLaunch = 1;
+          this.displayScroll = this.targetScroll;
+          this.targetPointer.set(0, 0);
+          this.displayPointer.set(0, 0);
+          this.applySceneState(0, true);
           this.renderOnce();
         } else if (!this.isTabHidden && !this.isOffscreen) {
           this.lastTimestamp = 0;
@@ -931,20 +716,14 @@ export class SceneService {
     const height = Math.max(window.innerHeight, 1);
     const dprCap = width < 768 ? 1.25 : 1.75;
     const dpr = Math.min(window.devicePixelRatio || 1, dprCap);
+    this.isDesktop = width >= 960;
 
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(width, height, false);
-
-    if (this.particleMaterial) {
-      this.particleMaterial.uniforms['uPixelRatio'].value = dpr;
-    }
-    if (this.corePointsMaterial) {
-      this.corePointsMaterial.uniforms['uPixelRatio'].value = dpr;
-    }
-    this.artifactSlots.forEach((slot) => slot.artifact?.setPixelRatio(dpr));
-    this.capabilityField?.setPixelRatio(dpr);
+    if (this.particleMaterial) this.particleMaterial.uniforms['uPixelRatio'].value = dpr;
+    if (this.starMaterial) this.starMaterial.uniforms['uPixelRatio'].value = dpr;
 
     if (this.isReducedMotion()) {
       this.renderOnce();
@@ -959,11 +738,13 @@ export class SceneService {
           this.rafId = null;
           return;
         }
-        const delta = this.lastTimestamp ? Math.min((timestamp - this.lastTimestamp) / 1000, 0.05) : 0.016;
+        // Clamp delta strictly to prevent jumps after stalls or tab switches
+        const rawDelta = this.lastTimestamp ? (timestamp - this.lastTimestamp) / 1000 : 0.016;
+        const dt = Math.min(Math.max(rawDelta, 0.001), 0.05);
         this.lastTimestamp = timestamp;
-        this.elapsedTime += delta;
+        this.elapsedTime += dt;
 
-        this.updateSceneTransforms(delta);
+        this.applySceneState(dt, false);
         this.renderOnce();
         this.rafId = requestAnimationFrame(tick);
       };
@@ -978,264 +759,300 @@ export class SceneService {
     }
   }
 
-  private updateSceneTransforms(delta: number): void {
-    if (!this.rootGroup || !this.coreGroup || !this.camera) return;
-    this.lastDelta = delta;
+  private applySceneState(dt: number, snap: boolean): void {
+    if (!this.rocketGroup || !this.rocketRig || !this.camera || !this.flightCurve) return;
 
-    const lerpRate = delta === 0 ? 1 : Math.min(1, delta * 5.2);
-    this.currentScroll += (this.targetScroll - this.currentScroll) * lerpRate;
-    this.currentGather += (this.targetGather - this.currentGather) * (delta === 0 ? 1 : Math.min(1, delta * 3.0));
-    this.currentWarmAccent += (this.targetWarmAccent - this.currentWarmAccent) * lerpRate;
-    this.currentPointer.x += (this.targetPointer.x - this.currentPointer.x) * (delta === 0 ? 1 : Math.min(1, delta * 3.8));
-    this.currentPointer.y += (this.targetPointer.y - this.currentPointer.y) * (delta === 0 ? 1 : Math.min(1, delta * 3.8));
-    // Motion settles gently when the visitor stops moving the pointer
-    if (delta > 0) {
-      this.pointerEnergy = Math.max(0, this.pointerEnergy - delta * 0.55);
-    }
+    // Frame-rate independent exponential damping driven by ONE shared scroll progress value
+    const scrollDamp = snap ? 1 : 1 - Math.exp(-7.5 * dt);
+    const softDamp = snap ? 1 : 1 - Math.exp(-4.5 * dt);
+    const rotDamp = snap ? 1 : 1 - Math.exp(-6.0 * dt);
 
-    const s = this.currentScroll;
-    const isDesktop = window.innerWidth >= 960;
+    this.displayScroll = snap
+      ? this.targetScroll
+      : THREE.MathUtils.damp(this.displayScroll, this.targetScroll, 7.5, dt);
+    this.displayLaunch = snap
+      ? this.targetLaunch
+      : THREE.MathUtils.damp(this.displayLaunch, this.targetLaunch, 4.2, dt);
+    this.displayPointer.x = snap
+      ? this.targetPointer.x
+      : THREE.MathUtils.damp(this.displayPointer.x, this.targetPointer.x, 4.0, dt);
+    this.displayPointer.y = snap
+      ? this.targetPointer.y
+      : THREE.MathUtils.damp(this.displayPointer.y, this.targetPointer.y, 4.0, dt);
 
-    // Smoothly blend Material lab presentation reusing the single existing geometry & loop
-    const mode = this.materialMode();
-    const targetSurface = mode === 'surface' ? 1.0 : mode === 'wireframe' ? 0.14 : 0.05;
-    const targetWire = mode === 'wireframe' ? 0.68 : mode === 'points' ? 0.06 : 0.085;
-    const targetPoints = mode === 'points' ? 0.92 : mode === 'wireframe' ? 0.18 : 0.0;
-    const warmFinal = this.warmStudioTint() ? 0.96 : this.currentWarmAccent;
-
-    this.currentSurfaceAlpha += (targetSurface - this.currentSurfaceAlpha) * lerpRate;
-    this.currentWireOpacity += (targetWire - this.currentWireOpacity) * lerpRate;
-    this.currentPointsAlpha += (targetPoints - this.currentPointsAlpha) * lerpRate;
-
-    // Frame core slightly clearer on the right during the compact Material lab band
-    let desiredX = isDesktop ? 1.55 : 0.0;
-    let desiredY = isDesktop ? 0.08 : 0.95;
-    let desiredScale = isDesktop ? 1.0 : 0.68;
-
-    if (s < 0.34) {
-      const k = Math.min(1, Math.max(0, (s - 0.08) / 0.22));
-      desiredX = THREE.MathUtils.lerp(isDesktop ? 1.55 : 0, isDesktop ? 0.35 : 0, k);
-      desiredY = THREE.MathUtils.lerp(isDesktop ? 0.08 : 0.95, 0.25, k);
-      desiredScale = THREE.MathUtils.lerp(isDesktop ? 1.0 : 0.68, isDesktop ? 0.88 : 0.62, k);
-    } else if (s < 0.62) {
-      const k = Math.min(1, Math.max(0, (s - 0.34) / 0.16));
-      desiredX = THREE.MathUtils.lerp(isDesktop ? 0.35 : 0, 0, k);
-      desiredY = THREE.MathUtils.lerp(0.25, 0.05, k);
-      desiredScale = THREE.MathUtils.lerp(isDesktop ? 0.88 : 0.62, isDesktop ? 0.78 : 0.56, k);
-    } else if (s < 0.8) {
-      const k = Math.min(1, Math.max(0, (s - 0.62) / 0.1));
-      desiredX = THREE.MathUtils.lerp(0, isDesktop ? 1.65 : 0, k);
-      desiredY = THREE.MathUtils.lerp(0.05, 0.02, k);
-      desiredScale = THREE.MathUtils.lerp(isDesktop ? 0.78 : 0.56, isDesktop ? 1.06 : 0.68, k);
-    } else {
-      const k = Math.min(1, Math.max(0, (s - 0.8) / 0.14));
-      desiredX = THREE.MathUtils.lerp(isDesktop ? 1.65 : 0, isDesktop ? -0.45 : 0, k);
-      desiredY = THREE.MathUtils.lerp(0.02, -0.08, k);
-      desiredScale = THREE.MathUtils.lerp(isDesktop ? 1.06 : 0.68, isDesktop ? 0.84 : 0.58, k);
-    }
-
-    this.rootGroup.position.set(
-      desiredX + this.currentPointer.x * 0.14,
-      desiredY + this.currentPointer.y * 0.1,
-      0
-    );
-    this.rootGroup.scale.setScalar(desiredScale);
-
-    // Subtle camera parallax and dolly depth
-    this.camera.position.x = this.currentPointer.x * 0.34;
-    this.camera.position.y = 0.08 + this.currentPointer.y * 0.22;
-    this.camera.position.z = 7.6 + Math.sin(s * Math.PI) * 1.15;
-    this.tempVec.set(0, 0, 0);
-    this.camera.lookAt(this.tempVec);
-
-    // Core calm rotation + subtle developing route reveal
+    const s = this.displayScroll;
+    const cs = this.caseStudyBlend;
+    const nonCs = 1.0 - cs;
+    const isDesktop = this.isDesktop;
     const calmTime = this.isReducedMotion() ? 0 : this.elapsedTime;
-    this.coreGroup.rotation.y = calmTime * 0.1 + s * 1.4;
-    this.coreGroup.rotation.x = Math.sin(calmTime * 0.16) * 0.05 + s * 0.25;
 
-    // Smooth section-driven backdrop dimming (keeps Work, Skills & About crisp and high-contrast)
-    this.currentBackdropDim += (this.targetBackdropDim - this.currentBackdropDim) * lerpRate;
-    const isDesktopLab = window.innerWidth >= 920;
-    const effectiveDim =
-      !isDesktopLab && this.targetBackdropDim > 0.85 && s > 0.6
-        ? Math.min(this.currentBackdropDim, 0.36)
-        : this.currentBackdropDim;
+    // Smooth continuous backdrop brightness derived purely from `s`, brightened gently inside a case study
+    const backdropDim = THREE.MathUtils.lerp(
+      THREE.MathUtils.lerp(1.0, 0.78, THREE.MathUtils.smoothstep(s, 0.25, 0.92)),
+      1.0,
+      cs
+    );
 
-    if (this.mainRouteMat) {
-      this.mainRouteMat.uniforms['uTime'].value = calmTime;
-      this.mainRouteMat.uniforms['uReveal'].value = Math.min(1, 0.58 + s * 0.72);
-      this.mainRouteMat.uniforms['uPointerEnergy'].value = this.pointerEnergy;
-      this.mainRouteMat.uniforms['uPointer'].value.copy(this.currentPointer);
-      this.mainRouteMat.uniforms['uAlpha'].value = 0.78 * effectiveDim;
-      this.mainRouteMat.uniforms['uWarmMix'].value = warmFinal * 0.55;
+    // Sample rocket position directly from ONE continuous CatmullRomCurve3 (zero section teleporting!)
+    this.flightCurve.getPointAt(s, this.tempPos);
+    this.flightCurve.getTangentAt(s, this.tempTangent).normalize();
+
+    // Gentle non-fighting launch lift only while resting on the launchpad
+    const padBlend = (1.0 - THREE.MathUtils.smoothstep(s, 0.0, 0.14)) * nonCs;
+    const launchLift = this.isReducedMotion() ? 0 : this.displayLaunch * 0.42 * padBlend;
+    this.rocketGroup.position.set(this.tempPos.x, this.tempPos.y + launchLift, this.tempPos.z);
+
+    // Smooth scale arc from grounded Hero -> sleek traveler -> distant Contact ember (recedes quietly in case study)
+    const targetScale =
+      (isDesktop ? 0.96 : 0.58) *
+      THREE.MathUtils.lerp(1.0, 0.42, THREE.MathUtils.smoothstep(s, 0.05, 0.55)) *
+      THREE.MathUtils.lerp(1.0, 0.45, THREE.MathUtils.smoothstep(s, 0.72, 1.0)) *
+      THREE.MathUtils.lerp(1.0, 0.52, cs);
+    this.currentRocketScale = snap
+      ? targetScale
+      : THREE.MathUtils.damp(this.currentRocketScale, targetScale, 5.5, dt);
+    this.rocketGroup.scale.setScalar(this.currentRocketScale);
+
+    // Orient rocket smoothly along path tangent using quaternion slerp (zero abrupt lookAt snaps!)
+    this.tangentQuat.setFromUnitVectors(WORLD_UP, this.tempTangent);
+    this.targetQuat.copy(this.uprightQuat).slerp(this.tangentQuat, THREE.MathUtils.smoothstep(s, 0.03, 0.22));
+    if (snap) {
+      this.currentQuat.copy(this.targetQuat);
+    } else {
+      this.currentQuat.slerp(this.targetQuat, rotDamp);
     }
+    this.rocketGroup.quaternion.copy(this.currentQuat);
 
-    const branchProgress = THREE.MathUtils.smoothstep(s, 0.08, 0.52);
-    this.branchRouteMats.forEach((bMat, idx) => {
-      bMat.uniforms['uTime'].value = calmTime;
-      bMat.uniforms['uReveal'].value = THREE.MathUtils.clamp(branchProgress * 1.35 - idx * 0.22, 0, 1);
-      bMat.uniforms['uPointerEnergy'].value = this.pointerEnergy;
-      bMat.uniforms['uPointer'].value.copy(this.currentPointer);
-      bMat.uniforms['uAlpha'].value = 0.45 * effectiveDim;
-      bMat.uniforms['uWarmMix'].value = warmFinal * 0.45;
+    // Very calm axial roll in space (no pointer fighting rocket position!)
+    this.rocketRig.group.rotation.y = calmTime * 0.12 + s * 1.4;
+
+    // Smooth exhaust throttle based purely on scroll phase & launch button (no scrollEnergy jitter!)
+    const launchBloom = Math.sin(Math.min(1, this.displayLaunch) * Math.PI) * 0.35 * padBlend;
+    const baseThrottle = THREE.MathUtils.lerp(0.36, 0.14, THREE.MathUtils.smoothstep(s, 0.18, 0.78));
+    const throttle = this.isReducedMotion() ? 0.16 : THREE.MathUtils.clamp(baseThrottle + launchBloom, 0.12, 0.82);
+    const launchHeat = 1.0 - THREE.MathUtils.smoothstep(s, 0.06, 0.42);
+
+    this.rocketRig.update({
+      time: calmTime,
+      scroll: s,
+      throttle,
+      launchHeat,
+      warmTint: launchHeat * 0.55 + THREE.MathUtils.smoothstep(s, 0.86, 1.0) * 0.65,
+      backdropDim,
+      pointer: this.displayPointer,
+      launchOffset: launchLift,
     });
 
-    // Shader uniforms
-    if (this.coreMaterial) {
-      this.coreMaterial.uniforms['uTime'].value = calmTime;
-      this.coreMaterial.uniforms['uScroll'].value = s;
-      this.coreMaterial.uniforms['uGather'].value = this.currentGather;
-      this.coreMaterial.uniforms['uWarmAccent'].value = warmFinal;
-      this.coreMaterial.uniforms['uSurfaceAlpha'].value = this.currentSurfaceAlpha * effectiveDim;
-      this.coreMaterial.uniforms['uPointer'].value.copy(this.currentPointer);
+    // Smoothly damped camera orbit focus X (zero abrupt jumps at section boundaries!)
+    const orbitWeight = THREE.MathUtils.smoothstep(s, 0.58, 0.68) * (1.0 - THREE.MathUtils.smoothstep(s, 0.76, 0.86));
+    const rawDomainX =
+      this.skillDomain === 'frontend' ? -0.7 :
+      this.skillDomain === 'backend' ? 0.4 :
+      this.skillDomain === 'data' ? 0.85 :
+      0;
+    const targetCamOffsetX = rawDomainX * orbitWeight * (isDesktop ? 0.65 : 0.25);
+    this.currentCamOffsetX = snap
+      ? targetCamOffsetX
+      : THREE.MathUtils.damp(this.currentCamOffsetX, targetCamOffsetX, 4.2, dt);
+
+    // Subtle pointer camera parallax only (small, calm, settles cleanly when idle)
+    this.camera.position.x = this.currentCamOffsetX + this.displayPointer.x * 0.16;
+    this.camera.position.y = 0.15 + s * 0.62 + this.displayPointer.y * 0.11;
+    this.camera.position.z = 8.2 + Math.sin(s * Math.PI) * 0.95;
+    this.lookTarget.set(this.currentCamOffsetX * 0.75, s * 0.48, 0);
+    this.camera.lookAt(this.lookTarget);
+
+    // Smoothly dimmed ribbon during case study so the selected project formation takes center stage
+    if (this.trailRibbonMat) {
+      this.trailRibbonMat.uniforms['uReveal'].value = Math.max(0.06, s);
+      const ribbonFade = (1.0 - THREE.MathUtils.smoothstep(s, 0.62, 0.86)) * THREE.MathUtils.lerp(1.0, 0.18, cs);
+      this.trailRibbonMat.uniforms['uAlpha'].value = 0.62 * Math.max(0.14, ribbonFade) * backdropDim;
+      this.trailRibbonMat.uniforms['uWarmMix'].value = launchHeat;
     }
 
-    if (this.coreWireMaterial) {
-      this.coreWireMaterial.opacity = this.currentWireOpacity * effectiveDim;
-      this.coreWireMaterial.color.setHex(this.warmStudioTint() ? 0xf4a261 : 0x5ce1ff);
+    // Career markers along the curve
+    const careerVis =
+      THREE.MathUtils.smoothstep(s, 0.07, 0.17) *
+      (1.0 - THREE.MathUtils.smoothstep(s, 0.34, 0.44)) *
+      nonCs;
+    this.careerMarkers.forEach((cm) => {
+      const active = cm.index === this.activeChapterIdx;
+      cm.mesh.visible = careerVis > 0.01;
+      cm.halo.visible = careerVis > 0.01;
+      cm.mat.color.setHex(active ? 0xe28d57 : 0x67d5f0);
+      cm.mat.opacity = careerVis * (active ? 0.94 : 0.45);
+      cm.haloMat.opacity = careerVis * (active ? 0.72 : 0.14);
+      const nextScale = active ? 1.28 : 0.88;
+      cm.mesh.scale.setScalar(snap ? nextScale : cm.mesh.scale.x + (nextScale - cm.mesh.scale.x) * softDamp);
+      const nextHalo = active ? 1.48 : 0.92;
+      cm.halo.scale.setScalar(snap ? nextHalo : cm.halo.scale.x + (nextHalo - cm.halo.scale.x) * softDamp);
+      cm.mesh.rotation.y = calmTime * 0.4 + cm.index;
+      cm.halo.rotation.x = 0.55 + calmTime * 0.2;
+    });
+
+    // Smoothly cross-faded 3D project formations — expanded & prominently framed in full-viewport case study
+    const scrollProjectBand = THREE.MathUtils.smoothstep(s, 0.32, 0.42) * (1.0 - THREE.MathUtils.smoothstep(s, 0.58, 0.68));
+    const projectBand = Math.max(scrollProjectBand, cs);
+    const displayIdx = cs > 0.01 && this.caseStudyProjectIdx >= 0 ? this.caseStudyProjectIdx : this.activeProjectIdx;
+    const altSide = displayIdx % 2 === 0 ? 1 : -1;
+
+    // In case study mode, always frame the large visual cleanly on the open right side (upper calm backdrop on mobile)
+    const normalX = isDesktop ? altSide * 1.85 : 0.0;
+    const normalY = 0.22 + s * 0.38;
+    const normalZ = -0.4;
+    const csX = isDesktop ? 2.0 : 0.0;
+    const csY = isDesktop ? 0.15 + s * 0.6 : 0.85 + s * 0.55;
+    const csZ = isDesktop ? 0.35 : -0.6;
+
+    this.targetFocusOffset.set(
+      THREE.MathUtils.lerp(normalX, csX, cs),
+      THREE.MathUtils.lerp(normalY, csY, cs),
+      THREE.MathUtils.lerp(normalZ, csZ, cs)
+    );
+    if (snap) {
+      this.displayFocusOffset.copy(this.targetFocusOffset);
+    } else {
+      this.displayFocusOffset.x = THREE.MathUtils.damp(this.displayFocusOffset.x, this.targetFocusOffset.x, 4.4, dt);
+      this.displayFocusOffset.y = THREE.MathUtils.damp(this.displayFocusOffset.y, this.targetFocusOffset.y, 4.4, dt);
+      this.displayFocusOffset.z = THREE.MathUtils.damp(this.displayFocusOffset.z, this.targetFocusOffset.z, 4.4, dt);
     }
 
-    if (this.corePointsMaterial) {
-      this.corePointsMaterial.uniforms['uTime'].value = calmTime;
-      this.corePointsMaterial.uniforms['uScroll'].value = s;
-      this.corePointsMaterial.uniforms['uGather'].value = this.currentGather;
-      this.corePointsMaterial.uniforms['uPointsAlpha'].value = this.currentPointsAlpha * effectiveDim;
-      this.corePointsMaterial.uniforms['uWarmAccent'].value = warmFinal;
-      this.corePointsMaterial.uniforms['uPointer'].value.copy(this.currentPointer);
+    const baseProjScale = THREE.MathUtils.lerp(isDesktop ? 1.1 : 0.72, isDesktop ? 1.48 : 0.88, cs);
+
+    this.projectFormations.forEach((pf, idx) => {
+      const targetOp = projectBand * (idx === displayIdx ? 0.96 : 0.0);
+      pf.opacity = snap ? targetOp : THREE.MathUtils.damp(pf.opacity, targetOp, 5.6, dt);
+      pf.group.visible = pf.opacity > 0.015;
+      if (!pf.group.visible) return;
+
+      pf.group.position.copy(this.displayFocusOffset);
+      pf.group.scale.setScalar(baseProjScale * (0.9 + pf.opacity * 0.1));
+      pf.group.rotation.y = calmTime * 0.14 + this.displayPointer.x * 0.14 * cs;
+      pf.group.rotation.x = 0.08 + this.displayPointer.y * 0.08 * cs;
+
+      pf.pulseMats.forEach((m) => {
+        m.uniforms['uTime'].value = calmTime;
+        m.uniforms['uAlpha'].value = pf.opacity;
+        m.uniforms['uCaseStudy'].value = cs;
+      });
+      pf.basicMats.forEach((m) => {
+        if ('opacity' in m) {
+          (m as THREE.Material & { opacity: number }).opacity =
+            pf.opacity * (m instanceof THREE.LineBasicMaterial ? 0.56 : 0.88);
+        }
+      });
+      pf.orbitNodes.forEach((on) => {
+        const a = calmTime * on.speed * 0.75 + on.phase;
+        on.mesh.position.set(Math.cos(a) * on.radiusX, Math.sin(a) * on.radiusY, Math.sin(a) * 0.42);
+        on.mesh.position.applyAxisAngle(this.tempAxis, on.tilt);
+      });
+    });
+
+    // Orbital Skills Constellation (hidden during case study)
+    if (this.orbitalSkills) {
+      const effectiveOrbit = orbitWeight * nonCs;
+      this.orbitalSkills.group.visible = effectiveOrbit > 0.01;
+      if (this.orbitalSkills.group.visible) {
+        this.orbitalSkills.group.position.set(0, 0.3 + s * 0.42, -0.5);
+        this.orbitalSkills.group.scale.setScalar(isDesktop ? 1.0 : 0.62);
+        this.orbitalSkills.group.rotation.y = this.isReducedMotion() ? 0 : Math.sin(calmTime * 0.14) * 0.04;
+
+        this.orbitalSkills.nodes.forEach((nv, i) => {
+          const isMatch = this.skillDomain === 'all' || nv.group === this.skillDomain;
+          const op = effectiveOrbit * (isMatch ? (nv.primary ? 0.92 : 0.66) : 0.14);
+          nv.mat.opacity = snap ? op : nv.mat.opacity + (op - nv.mat.opacity) * scrollDamp;
+          nv.mesh.position.z = nv.basePos.z + (this.skillDomain !== 'all' && isMatch ? 0.34 : 0);
+          nv.mesh.position.y = nv.basePos.y + (this.isReducedMotion() ? 0 : Math.sin(calmTime * 0.5 + i) * 0.02);
+          if (nv.id === 'angular') {
+            nv.mesh.rotation.y = calmTime * 0.28;
+            if (this.orbitalSkills?.angularRing && this.orbitalSkills.angularRingMat) {
+              this.orbitalSkills.angularRing.position.copy(nv.mesh.position);
+              this.orbitalSkills.angularRing.rotation.z = -calmTime * 0.22;
+              this.orbitalSkills.angularRing.rotation.x = 0.65;
+              this.orbitalSkills.angularRingMat.opacity = op * 0.85;
+            }
+          }
+        });
+        this.orbitalSkills.edges.forEach((ev) => {
+          const active =
+            this.skillDomain === 'all' ||
+            ev.fromGroup === this.skillDomain ||
+            ev.toGroup === this.skillDomain;
+          const targetOp = effectiveOrbit * (active ? (this.skillDomain === 'all' ? 0.28 : 0.62) : 0.05);
+          ev.mat.opacity = snap ? targetOp : ev.mat.opacity + (targetOp - ev.mat.opacity) * scrollDamp;
+        });
+      }
     }
 
+    // Further Horizon learning waypoints (hidden during case study)
+    if (this.horizonWaypoints) {
+      const hVis = THREE.MathUtils.smoothstep(s, 0.76, 0.84) * (1.0 - THREE.MathUtils.smoothstep(s, 0.91, 0.98)) * nonCs;
+      this.horizonWaypoints.group.visible = hVis > 0.01;
+      if (this.horizonWaypoints.group.visible) {
+        this.horizonWaypoints.group.position.set(0, 0.45 + s * 0.35, -0.8);
+        this.horizonWaypoints.group.scale.setScalar(isDesktop ? 1.0 : 0.58);
+        this.horizonWaypoints.curveMat.uniforms['uTime'].value = calmTime;
+        this.horizonWaypoints.curveMat.uniforms['uAlpha'].value = hVis * 0.72;
+        this.horizonWaypoints.markers.forEach((mk) => {
+          mk.mat.opacity = hVis * 0.86;
+          mk.mesh.position.y = mk.baseY + (this.isReducedMotion() ? 0 : Math.sin(calmTime * 0.55 + mk.idx) * 0.03);
+          mk.mesh.rotation.y = calmTime * 0.35 + mk.idx;
+        });
+      }
+    }
+
+    // Shared particle trail uniforms driven strictly by smoothed `s` and `cs`
     if (this.particleMaterial) {
       this.particleMaterial.uniforms['uTime'].value = calmTime;
-      this.particleMaterial.uniforms['uGather'].value = this.currentGather;
+      this.particleMaterial.uniforms['uLaunch'].value = this.displayLaunch;
       this.particleMaterial.uniforms['uScroll'].value = s;
-      this.particleMaterial.uniforms['uPointer'].value.copy(this.currentPointer);
+      this.particleMaterial.uniforms['uBackdropDim'].value = backdropDim;
+      this.particleMaterial.uniforms['uPointer'].value.copy(this.displayPointer);
+      this.particleMaterial.uniforms['uFocusOffset'].value.copy(this.displayFocusOffset);
+      this.particleMaterial.uniforms['uCaseStudy'].value = cs;
     }
 
-    if (this.nucleusMaterial) {
-      this.nucleusMaterial.uniforms['uWarmAccent'].value = warmFinal;
+    if (this.starMaterial) {
+      this.starMaterial.uniforms['uScroll'].value = s;
+      this.starMaterial.uniforms['uTime'].value = calmTime;
+      this.starMaterial.uniforms['uPointer'].value.copy(this.displayPointer);
     }
-
-    this.currentCapabilityReveal += (this.targetCapabilityReveal - this.currentCapabilityReveal) * lerpRate;
-
-    // Smooth hover/reveal interpolation for registered project artifacts
-    this.artifactSlots.forEach((slot) => {
-      slot.currentHover += (slot.targetHover - slot.currentHover) * lerpRate;
-      slot.currentReveal += (slot.targetReveal - slot.currentReveal) * lerpRate;
-    });
   }
 
   private renderOnce(): void {
     if (!this.renderer || !this.scene || !this.camera) return;
-
-    const vw = window.innerWidth;
-    const vh = Math.max(window.innerHeight, 1);
-
-    this.renderer.autoClear = false;
-    this.renderer.setScissorTest(false);
-    this.renderer.setViewport(0, 0, vw, vh);
-    this.renderer.clear();
-
-    // Pass 1: Persistent full-screen hero / constellation / material-lab backdrop
     this.renderer.render(this.scene, this.camera);
-
-    // Pass 2: On-screen procedural 3D Project Artifacts via shared-renderer scissor/viewport
-    if (this.artifactCamera && this.artifactSlots.size > 0) {
-      const reduced = this.isReducedMotion();
-      const calmTime = reduced ? 0 : this.elapsedTime;
-
-      this.artifactSlots.forEach((slot) => {
-        if (!slot.artifact) return;
-        const rect = slot.element.getBoundingClientRect();
-
-        // Skip rendering completely when offscreen or collapsed
-        if (rect.width < 10 || rect.height < 10 || rect.bottom <= 0 || rect.top >= vh) {
-          return;
-        }
-
-        const x = rect.left;
-        const y = vh - rect.bottom;
-        const w = rect.width;
-        const h = rect.height;
-
-        this.artifactCamera!.aspect = w / h;
-        this.artifactCamera!.updateProjectionMatrix();
-
-        slot.artifact.update(
-          calmTime,
-          slot.currentHover,
-          this.currentPointer,
-          slot.currentReveal,
-          reduced
-        );
-
-        this.renderer!.setScissorTest(true);
-        this.renderer!.setScissor(x, y, w, h);
-        this.renderer!.setViewport(x, y, w, h);
-        this.renderer!.render(slot.artifact.scene, this.artifactCamera!);
-      });
-    }
-
-    // Pass 3: On-screen 3D Capability Field (Skills section) via same shared renderer
-    if (this.capabilityField && this.capabilityElement) {
-      const rect = this.capabilityElement.getBoundingClientRect();
-      if (rect.width >= 20 && rect.height >= 20 && rect.bottom > 0 && rect.top < vh) {
-        const reduced = this.isReducedMotion();
-        const calmTime = reduced ? 0 : this.elapsedTime;
-        this.capabilityField.camera.aspect = rect.width / rect.height;
-        this.capabilityField.camera.updateProjectionMatrix();
-        this.capabilityField.update(
-          calmTime,
-          this.capabilityDomain,
-          this.currentPointer,
-          this.currentCapabilityReveal,
-          reduced,
-          this.lastDelta
-        );
-
-        this.renderer.setScissorTest(true);
-        this.renderer.setScissor(rect.left, vh - rect.bottom, rect.width, rect.height);
-        this.renderer.setViewport(rect.left, vh - rect.bottom, rect.width, rect.height);
-        this.renderer.render(this.capabilityField.scene, this.capabilityField.camera);
-      }
-    }
-
-    this.renderer.setScissorTest(false);
-    this.renderer.setViewport(0, 0, vw, vh);
   }
 
   dispose(): void {
     this.stopLoop();
-
-    if (this.resizeHandler) {
-      window.removeEventListener('resize', this.resizeHandler);
-    }
-    if (this.pointerMoveHandler) {
-      window.removeEventListener('pointermove', this.pointerMoveHandler);
-    }
-    if (this.visibilityHandler) {
-      document.removeEventListener('visibilitychange', this.visibilityHandler);
-    }
+    if (this.resizeHandler) window.removeEventListener('resize', this.resizeHandler);
+    if (this.pointerMoveHandler) window.removeEventListener('pointermove', this.pointerMoveHandler);
+    if (this.pointerLeaveHandler) document.removeEventListener('pointerleave', this.pointerLeaveHandler);
+    if (this.visibilityHandler) document.removeEventListener('visibilitychange', this.visibilityHandler);
     this.intersectionObserver?.disconnect();
     if (this.motionMediaQuery && this.motionMediaHandler) {
       this.motionMediaQuery.removeEventListener('change', this.motionMediaHandler);
     }
 
-    this.artifactSlots.forEach((slot) => slot.artifact?.dispose());
-    this.artifactSlots.clear();
-    this.capabilityField?.dispose();
-    this.capabilityField = null;
-    this.capabilityElement = null;
+    this.rocketRig?.geometries.forEach((g) => g.dispose());
+    this.rocketRig?.materials.forEach((m) => m.dispose());
+    this.rocketRig = null;
 
     this.geometries.forEach((g) => g.dispose());
     this.materials.forEach((m) => m.dispose());
     this.geometries = [];
     this.materials = [];
+    this.careerMarkers = [];
+    this.projectFormations = [];
+    this.orbitalSkills = null;
+    this.horizonWaypoints = null;
+    this.flightCurve = null;
 
     this.renderer?.dispose();
     this.renderer = null;
     this.scene = null;
     this.camera = null;
-    this.artifactCamera = null;
     this.canvas = null;
     this.initialized = false;
   }

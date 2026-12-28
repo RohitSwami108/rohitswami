@@ -5,42 +5,40 @@ export type ProjectVisualPattern =
   | 'signals'
   | 'constellation';
 
-export type NavSectionId = 'hero' | 'journey' | 'work' | 'skills' | 'lab' | 'about' | 'contact';
-
-export type CoreMaterialMode = 'surface' | 'wireframe' | 'points';
+export type NavSectionId = 'hero' | 'journey' | 'work' | 'skills' | 'learning' | 'contact';
 
 export type ProgressionStage = 'learn' | 'build' | 'improve';
 
 export interface NavItem {
-  id: Exclude<NavSectionId, 'hero' | 'lab'>;
+  id: Exclude<NavSectionId, 'hero'>;
   label: string;
-  index: string;
+}
+
+export interface SectionCopy {
+  eyebrow: string;
+  title: string;
+  lead: string;
 }
 
 export interface ProfileData {
   name: string;
   role: string;
-  conceptTitle: string;
+  headline: string;
   tagline: string;
-  heroStatus: string;
+  launchCta: string;
+  skipCta: string;
   email: string;
   socialLinks: ProfileLink[];
   location: string;
-  aboutLead: string;
-  aboutParagraphs: string[];
-  aboutPrinciples: AboutPrinciple[];
+  aboutSummary: string;
+  contactTitle: string;
+  contactCopy: string;
 }
 
 export interface ProfileLink {
   label: string;
   url: string;
   note?: string;
-}
-
-export interface AboutPrinciple {
-  code: string;
-  title: string;
-  description: string;
 }
 
 export interface JourneyChapter {
@@ -52,27 +50,12 @@ export interface JourneyChapter {
   startYear: string;
   endYear: string;
   phaseLabel: string;
+  scopeNote: string;
   threadStage: ProgressionStage;
-  threadNote: string;
-  coordinates: string;
   summary: string;
   focusAreas: string[];
   technologies: string[];
-  /** Optional IDs linking this chapter directly to projects in PROJECTS_DATA */
   relatedProjectIds: string[];
-  /** Normalized 3D anchor position used by the Three.js constellation */
-  constellationAnchor: { x: number; y: number; z: number };
-}
-
-export interface LearningReflection {
-  eyebrow: string;
-  heading: string;
-  body: string;
-  stages: {
-    stage: ProgressionStage;
-    label: string;
-    detail: string;
-  }[];
 }
 
 export interface ProjectLink {
@@ -81,12 +64,13 @@ export interface ProjectLink {
 }
 
 export interface ProjectCaseStudy {
-  /** What the platform is for */
   context: string;
-  /** Optional learning or engineering focus developed/improved */
   engineeringFocus?: string;
-  /** Optional concise note on systems/integration pairing */
   architectureNote?: string;
+  /** Optional real-world challenge, decision, or lesson supplied by Rohit. */
+  challenge?: string;
+  decision?: string;
+  lesson?: string;
 }
 
 export interface ProjectItem {
@@ -100,23 +84,19 @@ export interface ProjectItem {
   date: string;
   role: string;
   shortDescription: string;
-  /** My contribution: CV-backed work performed */
   contributions: string[];
-  /** Systems and technologies used */
   technologies: string[];
-  /** Connected skill domains to link work back to the Skills map */
   skillDomains?: Exclude<SkillGroupId, 'exploring'>[];
+  /** Controls which procedural 3D destination sculpture emerges from the particle trail */
   pattern: ProjectVisualPattern;
-  coordinates: string;
   links?: ProjectLink[];
   caseStudy?: ProjectCaseStudy;
 }
 
-export type SkillGroupId = 'frontend' | 'backend' | 'data' | 'engineering' | 'exploring';
+export type SkillGroupId = 'frontend' | 'engineering' | 'backend' | 'data' | 'exploring';
 
 export interface SkillGroup {
   id: SkillGroupId;
-  code: string;
   title: string;
   subtitle: string;
   isLearningGoal?: boolean;
@@ -127,7 +107,6 @@ export interface SkillMapNode {
   id: string;
   label: string;
   group: Exclude<SkillGroupId, 'exploring'>;
-  /** ViewBox coordinates inside 960x440 SVG */
   x: number;
   y: number;
   primary?: boolean;

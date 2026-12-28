@@ -16,6 +16,12 @@ import { MotionService } from '../../services/motion.service';
     <a class="skip-link" href="#main-content">Skip to main content</a>
 
     <header class="nav" [class.nav--scrolled]="isScrolled()">
+      <div
+        class="nav__progress"
+        [style.transform]="'scaleX(' + scrollRatio() + ')'"
+        aria-hidden="true"
+      ></div>
+
       <div class="container nav__inner">
         <a
           class="nav__brand"
@@ -85,10 +91,20 @@ import { MotionService } from '../../services/motion.service';
     }
 
     .nav--scrolled {
-      background: rgba(7, 11, 20, 0.9);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
+      background: rgba(7, 11, 20, 0.88);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
       border-bottom-color: var(--line-subtle);
+    }
+
+    .nav__progress {
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--coral), var(--amber), var(--cyan));
+      transform-origin: left center;
+      transform: scaleX(0);
+      pointer-events: none;
     }
 
     .nav__inner {
@@ -111,7 +127,7 @@ import { MotionService } from '../../services/motion.service';
     .nav__links {
       display: flex;
       align-items: center;
-      gap: clamp(1.15rem, 2.5vw, 2.15rem);
+      gap: clamp(1.15rem, 2.5vw, 2.1rem);
     }
 
     .nav__link {
@@ -217,11 +233,18 @@ export class NavbarComponent {
   protected readonly motion = inject(MotionService);
 
   protected readonly isScrolled = signal(false);
+  protected readonly scrollRatio = signal(0);
   protected readonly menuOpen = signal(false);
 
   @HostListener('window:scroll')
   onScroll(): void {
-    this.isScrolled.set(window.scrollY > 24);
+    const y = window.scrollY;
+    this.isScrolled.set(y > 24);
+    const maxScroll = Math.max(
+      document.documentElement.scrollHeight - window.innerHeight,
+      1
+    );
+    this.scrollRatio.set(Math.min(1, Math.max(0, y / maxScroll)));
   }
 
   @HostListener('window:keydown.escape')
